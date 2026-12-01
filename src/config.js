@@ -1,0 +1,535 @@
+// CONFIG: every tuning number of the game, one per line, each with its source or reason.
+// tools/gen_data.mjs reads this file and writes every key into vault/03 Data/CONFIG.md,
+// so keep the "KEY: value, // reason" shape on a single line.
+
+export const CONFIG = {
+  // ---- Time (section 3) ----
+  TICKS_PER_SECOND: 20, // spec section 1: fixed timestep, 20 ticks/s at 1x
+  SECONDS_PER_DAY: 30, // spec section 3: 1 game day = 30 s at 1x
+  DAYS_PER_MONTH: 2, // spec section 3: 2 days = 1 month
+  MONTHS_PER_YEAR: 12, // spec section 3: 12 months = 1 year (24 days)
+  MONTHS_PER_SEASON: 3, // spec section 3: 3 months per season
+  HOURS_PER_DAY: 24, // spec section 3: 1 game hour = 1/24 of a game day (1.25 s at 1x)
+  BIO_DAYS_PER_GAME_DAY: 365 / 24, // spec section 3: one game day stands for about 15.2 real days of slow biology
+  SPEEDS: [0, 1, 3, 10, 50, 200], // spec section 3: pause, 1x, 3x, 10x, 50x, 200x
+  FRAME_SIM_BUDGET_MS: 10, // spec section 1: default simulation budget per frame
+  MAX_FRAME_DT_S: 0.25, // a frame longer than this (tab in background) is clamped so the sim never spirals
+  EFFECTIVE_SPEED_WINDOW_S: 0.5, // the effective speed in the top bar is measured over windows this long
+  SLOW_WARNING_SHARE: 0.85, // the top bar shows the effective speed when it falls below this share of the requested one
+
+  // ---- Map and rendering (sections 2 and 21) ----
+  MAP_SIZES: [256, 512, 1024], // spec section 1: 512x512 default with 256 and 1024 presets
+  DEFAULT_MAP_SIZE: 512, // spec section 1
+  TILE_PX: 8, // spec section 21: 1 tile = 8x8 px at zoom 1
+  CHUNK_TILES: 64, // spec section 21: map cached in 64x64-tile chunk canvases
+  CHUNK_CACHE_MAX: 72, // spec section 21: LRU chunk cache; 72 chunks of 512x512 px is about 72 MB, enough for a 1080p screen at zoom 1
+  CHUNKS_BUILT_PER_FRAME: 3, // keeps a frame under budget while chunks are first drawn; the minimap stands in meanwhile
+  ZOOM_MIN: 0.1, // abstraction: spec says 1x-16x, but seeing a whole 512 or 1024 map on one screen needs zooming out (Decision 002)
+  ZOOM_MAX: 16, // spec section 21
+  ZOOM_STEP: 1.2, // zoom factor per wheel notch
+  ZOOM_LERP: 0.25, // smooth zoom: share of the remaining zoom gap closed per frame
+  SHIMMER_MIN_ZOOM: 1.5, // water shimmer is drawn only when single pixels are visible enough to read
+  SHIMMER_SHARE: 0.06, // share of visible water tiles that sparkle in a given animation step
+  SHIMMER_STEP_MS: 220, // water animation frame length
+  EDGE_PAN_PX: 12, // spec section 21: optional edge pan, distance from the screen border
+  PAN_SPEED_TILES_PER_S: 40, // keyboard and edge pan speed at zoom 1 (scaled by 1/zoom)
+  MINIMAP_PX: 180, // size of the minimap box
+  NARROW_PX: 820, // screens this wide or narrower get the compact layout (matches the CSS media query)
+  MINIMAP_MIN_PX: 110, // the minimap shrinks to the dock's content height, but not below this
+
+  // ---- World generation (section 2) ----
+  SEA_LEVEL: 100, // height value of the sea surface on the 0-255 scale; leaves 155 steps for land
+  SEA_SLIDER_DEFAULT: 50, // new world dialog sea slider (0-100)
+  OCEAN_SHARE_MIN: 0.35, // sea slider 0 means 35% of the map is sea
+  OCEAN_SHARE_MAX: 0.8, // sea slider 100 means 80% of the map is sea
+  LAND_HEIGHT_CURVE: 1.6, // power curve so most land is lowland and peaks are rare, as on Earth
+  MAX_ELEVATION_KM: 5, // height 255 is 5 km above the sea (Earth's big ranges are 4-8 km)
+  MAX_DEPTH_KM: 6, // height 0 is 6 km under the sea (typical abyssal plain depth)
+  NOISE_OCTAVES: 6, // fBm octaves for the landmass
+  NOISE_LACUNARITY: 2, // frequency multiplier per octave
+  NOISE_GAIN: 0.5, // amplitude multiplier per octave
+  LAND_FREQUENCY: 3, // base noise cycles across the map for landmass shape
+  WARP_STRENGTH: 0.35, // domain warping offset in quarter map widths, gives curved coastlines
+  NOISE_CONTRAST: 1.8, // fBm output spreads over about +-0.4; this stretches it so the noise can outvote the mask
+  EDGE_PENALTY: 1.2, // height taken off at the very border, fading to 0 over EDGE_FALLOFF
+  EDGE_FALLOFF: 0.2, // width (share of the map) over which land fades into ocean at the borders, so the world is surrounded by sea
+  PLATE_COUNT: 14, // tectonic plates per world; seams become mountain ranges and earthquake lines
+  SEAM_WIDTH: 0.025, // plate seam width as a share of the map size
+  RIDGE_STRENGTH: 0.55, // height added along seams by ridged noise
+  RIDGE_FREQUENCY: 6, // ridged noise cycles across the map
+  VOLCANO_CHANCE: 0.12, // chance that a seam peak above the mountain line is a volcano
+  VOLCANO_MIN_SPACING: 24, // tiles between volcanoes
+  VOLCANIC_RADIUS: 4, // tiles of volcanic biome around a volcano
+  EQUATOR_TEMP_C: 27, // annual mean sea-level temperature at the equator (Earth about 26-28 C)
+  MAP_LAT_MAX: 75, // the map spans 75 S to 75 N: polar seas stay at the edges instead of filling a third of the map
+  POLE_TEMP_C: -25, // annual mean at the poles, between the Arctic (-18) and Antarctica (-49) at sea level
+  TEMP_NOISE_C: 6, // regional climate noise
+  TEMP_SLIDER_C: 10, // new world dialog temperature slider shifts the whole world by up to this much
+  LAPSE_RATE_C_PER_KM: 6.5, // standard atmosphere lapse rate
+  MOISTURE_OCEAN_RANGE: 0.12, // share of the map width over which ocean moisture fades inland
+  RAIN_SHADOW: 1.8, // how strongly rising terrain wrings rain out of moving air
+  PRECIP_BLUR_TILES: 4, // box blur radius on precipitation
+  AIR_MOISTURE_DECAY: 0.012, // moisture lost per tile as air moves over flat land
+  MOISTURE_SLIDER: 25, // new world dialog moisture slider shifts moisture by up to this much
+  TRADE_WIND_LAT: 30, // latitude bands of prevailing winds: easterlies under 30, westerlies 30-60, polar easterlies above 60
+  POLAR_WIND_LAT: 60, // see TRADE_WIND_LAT
+  RIVER_LAND_SHARE: 0.018, // share of land tiles that carry a river (a readable network at 512)
+  RIVER_MEANDER: 1.2, // height units of noise added to the routing surface so rivers wind across plains
+  LAKE_MIN_DEPTH: 2.5, // depressions shallower than this (height units) drain instead of becoming lakes
+  RIVER_CARVE: 1, // height units a river bed is carved
+  GROUNDWATER_RANGE_TILES: 10, // groundwater falls off over this many tiles from fresh water
+  COAST_BEACH_MAX_ELEV: 4, // land this many height units above the sea next to the sea is beach
+  MOUNTAIN_KM: 2.2, // land above this is mountain biome
+  RARE_BIOME_SHARE: 0.012, // share of suitable land turned into each rare biome (mushroom, crystal, enchanted)
+  ORE_FREQUENCY: 12, // ore cluster noise cycles across the map
+  ORE_AMOUNT_MIN: 200, // units in a deposit tile (finite, mined out later)
+  ORE_AMOUNT_MAX: 2000, // units in a rich deposit tile
+
+  // ---- Living nature (sections 2 and 3, phase 2) ----
+  TREE_MATURE_YEARS: 6, // years until a regrown tree canopy is full; spec acceptance: forests regrow over a few years
+  TREE_LIFESPAN_YEARS: 150, // oldest trees fall after about this age (a tile's oldest trees, not one tree)
+  TREE_SEED_AGE: 3, // trees seed neighbouring tiles from this age
+  TREE_SEED_CHANCE: 0.04, // daily sprout chance on an empty forest tile with every neighbour seeding (about a year of growing days)
+  TREE_WIND_SEED: 0.04, // wind-blown seeds: extra sprout weight even with no seed trees nearby
+  FIRE_SEED_BANK: 1, // burned ground resprouts from seeds and roots: extra sprout weight while ash lies
+  ASH_COVERED_VEG: 60, // vegetation density that hides the ash of a fire
+  GROW_MIN_C: 4, // plants grow on days warmer than this (temperate growing season threshold, about 5 C)
+  GROWTH_RATE: 0.06, // share of the gap to the vegetation target closed per growing day: grass recovers within a year
+  DIEBACK_RATE: 0.05, // share of excess vegetation lost per day when conditions get worse
+  DROUGHT_SOIL: 10, // soil water under which plants die back every day
+  DROUGHT_DIEOFF: 2, // vegetation lost per day in drought
+  FERTILITY_RECOVERY: 0.003, // share of the gap to natural fertility closed per day (decades to recover fully)
+  DESERT_SOIL: 15, // soil water under which bare ground counts a dry day
+  DESERT_DIRT_DAYS: 48, // dry days (2 years) until bare grassland becomes dirt
+  DESERT_SAND_DAYS: 144, // dry days (6 years) until dirt becomes desert
+  RECOVER_SOIL: 45, // dirt and sand recover to their natural biome when the soil is this wet
+  LAND_RECOVERY_CHANCE: 0.01, // daily chance that wet dirt or sand recovers
+  ASH_YEARS: 15, // ash wasteland heals after about this long
+  ASH_FERTILITY_BONUS: 30, // healed ash wasteland is very fertile
+  CORRUPTION_GROWTH: 1, // corruption added per day where it already is
+  CORRUPTION_SPREAD: 0.05, // daily chance corruption infects a neighbour
+  ENCHANT_CLEANSE: 30, // corruption removed per day from a neighbour of enchanted forest
+  CLIMATE_DRIFT_DAYS: 12, // each tile re-derives its biome from the drifting climate every this many days (twice a year)
+  RARE_BIOME_CREEP: 0.002, // daily chance (per extra magic) that a rare biome spreads in the Age of Wonder
+  // climate (section 2)
+  EQUINOX_YEAR_FRACTION: 0.22, // spring equinox around 21 March
+  COLDEST_YEAR_FRACTION: 0.05, // coldest days a little after midwinter (late January)
+  SEASON_AMP_EQUATOR_C: 1.5, // seasonal swing at the equator (+- C), tropics barely change
+  SEASON_AMP_POLE_C: 20, // seasonal swing toward the poles (+- C), like Siberia or northern Canada
+  TWILIGHT_HOURS: 0.75, // dawn and dusk ramps on each side of sunrise and sunset
+  MOON_CYCLE_MONTHS: 1, // spec section 2: the moon goes through its phases once a month
+  DAILY_SWING_WET_C: 3, // daily temperature swing (+- C) in wet places
+  DAILY_SWING_DRY_C: 11, // daily swing in deserts (cold nights, hot afternoons)
+  WARMEST_HOUR: 15, // warmest hour of the day
+  SUMMER_DRYING: 1.2, // soil water lost per degree of summer warmth above the annual mean
+  REGIONAL_ANOMALY_C: 3, // regional weather noise on temperature (+- C)
+  REGIONAL_ANOMALY_M: 12, // regional weather noise on soil water (+- points): local wet and dry spells
+  ANOMALY_REVERT: 0.0015, // share of the anomaly lost per game hour (anomalies last months)
+  ANOMALY_STEP_C: 0.12, // hourly random step of the world temperature anomaly
+  ANOMALY_STEP_M: 0.45, // hourly random step of the world moisture anomaly
+  CLIMATE_SHIFT_RATE: 0.0012, // share of the gap to the world age's climate closed per hour (about a year)
+  HARSH_WINTER_C: 9, // a harsh winter pulls temperatures down this much
+  HEAT_WAVE_C: 7, // a heat wave pushes temperatures up this much
+  DROUGHT_MOISTURE: 35, // a drought takes this much from soil water targets
+  WIND_DRIFT: 0.15, // radians the wind direction can turn per hour
+  WIND_MIN: 0.5, // wind speed range, tiles per game hour
+  WIND_MAX: 3, // see WIND_MIN
+  SOIL_RELAX: 0.15, // share of the gap to the daily soil water target closed per day
+  SNOWFALL_PER_DAY: 12, // snow added per cold day at full moisture (one game day is about two real weeks)
+  MELT_PER_DEGREE_DAY: 3, // snow melted per degree above freezing per day
+  LAKE_FREEZE_C: -2, // lakes freeze below this daily mean
+  RIVER_FREEZE_C: -8, // rivers freeze only in hard winters
+  SEA_FREEZE_C: -5, // seas grow pack ice below this daily mean
+  ICE_GROWTH: 25, // ice added per freezing day
+  ICE_MELT: 20, // ice lost per thawing day per degree
+  // clouds and weather (section 2)
+  WEATHER_EVERY_TICKS: 10, // weather step cadence (0.4 game hours)
+  CLOUDS_PER_512: 25, // clouds kept in the sky of a 512 map in a normal age
+  CLOUD_MAX: 80, // most clouds at once on any map
+  CLOUD_SPAWN_CHANCE: 0.3, // chance per step that a new cloud forms when the sky has room
+  SEA_CLOUD_CHANCE: 0.35, // chance a cloud forms over a sea tile it tried
+  STORM_CHANCE: 0.18, // share of new clouds that are storms (more in warm weather and stormy ages)
+  HAIL_SHARE: 0.12, // share of warm storms that bring hail
+  FOG_CHANCE: 0.4, // chance of fog instead of rain on cool, damp mornings
+  MAGIC_RAIN_CHANCE: 0.1, // chance (per extra magic) of a life rain in the Age of Wonder
+  LIGHTNING_DRY_SOIL: 40, // lightning starts a fire where the soil is drier than this
+  RUNOFF_TO_FLOOD: 0.5, // share of runoff that becomes standing flood water (the rest sinks into the ground)
+  EROSION_MIN_DROP: 3, // height drop to a neighbour that makes a slope erode under heavy rain
+  // floods (section 2: cellular water only in the active region)
+  FLOOD_EVERY_TICKS: 5, // flood step cadence (a quarter of a game hour)
+  FLOOD_UNITS_PER_HEIGHT: 10, // flood amounts are tenths of a height unit
+  FLOOD_MAX: 20000, // most flooded tiles tracked at once (keeps the cost bounded)
+  FLOOD_SOAK: 3, // flood soaked into dry soil per step
+  FLOOD_EVAPORATION: 1, // flood evaporated per step (twice in hot places)
+  RIVER_CAPACITY: 20, // flood a river tile carries per unit of river depth before spilling over its banks
+  RIVER_CARRY: 0.8, // share of a river tile's flood passed downstream per step
+  LAKE_ABSORB: 20, // flood a lake tile takes in per step
+  SILT_MIN_FLOOD: 10, // a flood at least this deep leaves silt when it recedes
+  FLOOD_SILT: 2, // fertility added by silt
+  RUNOFF_SATURATION: 85, // rain on soil wetter than this partly runs off as flood water
+  BARE_RUNOFF: 0.5, // share of rain that runs off bare ground (deforestation raises flood risk downstream)
+  // fire and lava (section 2)
+  FIRE_EVERY_TICKS: 10, // fire step cadence (0.4 game hours)
+  FIRE_MAX: 6000, // most burning tiles at once
+  FIRE_START: 100, // intensity of a new fire
+  FIRE_MIN_FUEL: 3, // vegetation density below which nothing burns
+  FIRE_BURN: 12, // vegetation burned per step: a forest burns for a few hours, grass in one
+  FIRE_TREE_LOSS_VEG: 40, // trees are lost once the vegetation burns below this
+  FIRE_SPREAD: 0.35, // base chance per step to ignite a neighbour (scaled by flammability, fuel, dryness, wind)
+  FIRE_WIND: 0.35, // how much wind speed (tiles per hour) pushes fire downwind
+  ASH_FERTILITY: 8, // fertility added by the ash of a fire
+  LAVA_EVERY_TICKS: 10, // lava step cadence
+  LAVA_MAX: 4000, // most lava tiles at once
+  LAVA_UNITS_PER_HEIGHT: 10, // lava amounts are tenths of a height unit
+  LAVA_SOURCE_RATE: 60, // lava poured at the crater per step during an eruption
+  LAVA_MIN_FLOW: 12, // lava thinner than this stops flowing (it is viscous)
+  LAVA_STONE_AMOUNT: 20, // lava entering water in this amount builds a height unit of stone
+  LAVA_COOL: 1, // lava lost per step as it cools into rock
+  OBSIDIAN_CHANCE: 15, // percent of cooled lava tiles that hold obsidian
+
+  // world ages and disasters (sections 2 and 3)
+  AGE_MIN_YEARS: 20, // spec section 3: eras of 20 to 80 years
+  AGE_MAX_YEARS: 80, // see AGE_MIN_YEARS
+  AGE_NAME_VARIANTS: 3, // chronicle names per age in the strings table ("The Long Winter"...)
+  FLOOD_STORMS: 4, // storms gathered over a river in a flood
+  FLOOD_DISASTER_RADIUS: 12, // tiles of river around the flood center that overflow at once
+  FLOOD_DISASTER_WATER: 120, // flood water put on each of those river tiles
+  QUAKE_RADIUS: 14, // landslides happen this far from the epicenter
+  QUAKE_SLIDE_DROP: 8, // slopes steeper than this many height units may slide
+  QUAKE_TSUNAMI_CHANCE: 0.5, // chance an earthquake under the sea raises a tsunami
+  TSUNAMI_RADIUS: 30, // reach of a tsunami along the coast
+  TSUNAMI_MAX_RISE: 6, // land up to this many height units above the sea is flooded
+  TSUNAMI_WATER: 20, // flood water per height unit of reach
+  ASH_RADIUS: 10, // ash falls this far around an erupting volcano
+  CRATER_DEPTH: 8, // height units at the center of a meteor crater
+  METEOR_METAL_CHANCE: 0.3, // chance a meteor leaves metal (iron, sometimes mythril)
+
+  // sky and effects (section 21)
+  FLORA_MIN_SCALE: 5, // CSS px per tile from which trees are drawn as sprites; further out each tree is a small coloured square (WorldBox)
+  TILE_DITHER: false, // dithered pixels where two biomes meet (off: crisp tile edges like WorldBox)
+  ALWAYS_DAY: true, // show the map in daylight at every hour; people still sleep at night
+  NIGHT_DARKNESS: 0.6, // how dark a moonless night is drawn (0-1)
+  MOONLIGHT: 0.35, // share of the darkness a full moon takes away
+  ECLIPSE_DARKNESS: 0.7, // darkness during a solar eclipse
+  MAX_NIGHT_LIGHTS: 250, // most fire and lava glows drawn at night
+  NIGHT_GLOW: 0.3, // brightness of one fire or lava glow at night, times the darkness
+  CLOUD_SHADOW_TILES: 2, // cloud shadows fall this far south-east of the cloud
+  MAX_DROPS_PER_CLOUD: 60, // rain, snow or hail particles drawn per cloud
+  LIGHTNING_MS: 220, // how long a lightning bolt and flash show
+  QUAKE_SHAKE_MS: 1500, // how long the camera shakes in an earthquake
+  QUAKE_SHAKE_PX: 6, // strongest camera shake
+
+  // ---- Genetics (section 5) ----
+  ALLELE_SD: 0.15, // spread of additive alleles around 0.5; with 10 alleles per polygenic trait it gives a smooth bell curve
+  CROSSOVER_PER_CHROMOSOME: 1, // humans average one to two crossovers per chromosome per meiosis
+  MUTATION_RATE: 0.005, // abstraction: chance per allele per birth, far above real rates so evolution shows within a game
+  MUTATION_PER_FATHER_YEAR: 0.03, // paternal age effect: about 2 extra new mutations per year of the father's age, roughly 3% more
+  MUTATION_BIG_SHARE: 0.05, // share of mutations with a large effect; the rest are small nudges
+  HEIGHT_HERITABILITY: 0.8, // twin studies: about 80% of adult height variance is genetic
+  PERSONALITY_HERITABILITY: 0.45, // twin studies: 40-50% of Big Five variance is genetic
+  SAPIENCE_THRESHOLD: 0.3, // mean of intelligence and communication genes needed for sapience; every human genome passes
+  KINSHIP_DEPTH: 6, // generations walked back when computing kinship and inbreeding
+  NAME_MAX_LENGTH: 10, // generated first names are cut to this many letters so labels stay readable
+
+  // ---- People and bands (sections 6-12, phases 4 and 5) ----
+  SPATIAL_CELL_TILES: 16, // spec section 1: spatial hash cells of 16 tiles for neighbour queries
+  THINK_EVERY: 5, // people run their AI step every 5 ticks (4 times a second at 1x)
+  THINK_SPREAD_TICKS: 5, // first AI steps are spread over this many ticks so a tribe does not think in one tick
+  PATH_NODE_CAP: 5000, // spec section 1: A* gives up after this many nodes and the person picks another task
+  SWIM_SEA_DEPTH: 6, // sea this close to sea level can be swum along the shore when no dry path exists
+  WALK_TILES_PER_TICK: 0.2, // 4 tiles a second at 1x, 5 tiles per game hour: the foraging range is a two hours' walk, as for real foragers
+  WORK_SCORE: 30, // score of food work when the store is empty; needs and fun compete with it
+  AI_NOISE: 3, // random score added to each task so people do not all pick the same thing at once
+  TASK_TIMEOUT_HOURS: 16, // a task still walking after this many game hours is dropped (80 tiles of walking)
+  LOG_MAX: 60, // life log lines kept per living person
+  ARCHIVE_LOG: 20, // life log lines kept for the dead
+  TRIBE_MIN: 10, // spec section 9: a spawned tribe has 10-30 people
+  SPAWN_DRAG_SPACING: 2, // tiles between people or animals placed by dragging a Civilizations or Creatures tool
+  SPAWN_JOIN_RADIUS: 8, // a placed animal joins a group of its species within this many tiles
+  JOIN_BAND_RADIUS: 40, // a spawned person joins a band of their race within this many tiles, else founds one
+  COUSIN_MARRIAGE_CULTURES: 0.5, // share of new cultures that allow cousin marriage (common among foragers)
+  SAME_SEX_MARRIAGE: false, // Stone-era cultures do not marry same-sex couples; culture laws can change it later
+  ORIENTATION_GAY: 0.03, // surveys put the share of gay people at about 2-5%
+  ORIENTATION_BI: 0.04, // surveys put the share of bisexual people at about 3-6%
+  TODDLER_UNTIL: 3, // children under 3 are carried or follow a caretaker instead of choosing tasks
+  GROWTH_MOMENTS: [7, 10, 13], // spec section 9: growth moments at ages 7, 10 and 13
+  // body (section 7)
+  BIRTH_LENGTH_CM: 50, // WHO median birth length is about 50 cm
+  CHILD_LEAN_BMI: 12.5, // lean mass per m^2 of a small child; rises to the adult value by 18
+  PAL_AVERAGE: 1.8, // physical activity level of foragers (Hadza and !Kung about 1.7-1.9)
+  PREGNANCY_KCAL: 300, // extra energy a day in pregnancy (about 340-450 in late pregnancy, little early on)
+  LACTATION_KCAL: 500, // extra energy a day while nursing (about 500 for exclusive breastfeeding)
+  BALANCE_SMOOTHING: 0.4, // body fat follows a running average of daily energy balance (biology integrates over weeks)
+  KCAL_PER_KG_FAT: 7700, // energy in a kilogram of body fat
+  KCAL_PER_KG_LEAN: 1800, // energy from a kilogram of lean tissue burned in starvation (mostly water and protein)
+  ESSENTIAL_FAT_PCT: { M: 3, F: 12 }, // essential body fat: 2-5% in men, 10-13% in women
+  TARGET_FAT_PCT: { M: 16, F: 25 }, // appetite settles around these body fat levels
+  STARVE_LEAN_SHARE: 0.7, // death by starvation after losing about 30% of lean mass (about 35-40% of body weight)
+  STUNT_DEFICIT_SHARE: 0.3, // a child short of more than 30% of daily energy counts a hungry day
+  STUNT_PER_HUNGRY_DAY: 0.3, // cm of adult height lost per hungry game day (15 real days) in childhood
+  STUNT_MAX_CM: 12, // chronic childhood hunger costs at most about 10-15 cm of adult height
+  SLEEP_NEED_SLOWDOWN: 0.4, // hunger and thirst grow 60% slower in sleep (lower metabolism, no sweating)
+  SLEEP_REFILL_DAYS: 0.33, // eight hours of sleep refill rest from empty
+  DEHYDRATION_DEATH_DAYS: 1.5, // abstraction: a game day and a half without water kills (needs run on the game-day clock)
+  DEHYDRATION_DAMAGE_PER_HOUR: 2, // health lost per hour of empty thirst
+  CLOTHES_C: 8, // hides and furs make air 8 C colder feel comfortable
+  COMFORT_LOW_C: 14, // felt temperature under which a person starts losing warmth
+  HOT_THIRST_C: 28, // over this air temperature people sweat and thirst grows 40% faster
+  COMFORT_HIGH_C: 36, // air temperature over which a person starts overheating (shade and rest handle less)
+  COLD_LOSS_PER_C_HOUR: 1.5, // warmth points lost per degree outside the comfort range per hour
+  WARMTH_RECOVERY_PER_HOUR: 15, // warmth points regained per hour in comfort
+  EXPOSURE_DAMAGE_PER_HOUR: 4, // health lost per hour of hypothermia or heatstroke (death in about a game day)
+  FIRE_RADIUS: 4, // tiles around the camp fire that it warms
+  FIRE_WARMTH: 12, // degrees a camp fire adds to the felt temperature
+  SHELTER_WARMTH: 5, // degrees per camp shelter level near the fire
+  DROWN_CHANCE_PER_HOUR: 0.004, // chance per hour of swimming deep water for an average swimmer
+  WADE_DEPTH: 2, // water this deep or shallower (height units) can be waded
+  INJURY_HEALTH_SHARE: 0.4, // health lost per point of injury severity
+  DOWNED_HEALTH: 20, // under this health a person lies down and cannot work
+  DISEASE_EMERGE_CHANCE: 0.002, // daily chance a person catches a cold or flu from nowhere (twice in winter, a third in summer)
+  STRAIN_IMMUNITY_LOSS: 0.04, // daily chance immunity to colds and flu fades (new strains): about one bout a year, as for real adults
+  DISEASE_MORTALITY_MUL: 1, // multiplier on the disease table death rates (balance knob)
+  CARE_MORTALITY_MUL: 0.6, // nursing care cuts the death rate of an illness by 40%
+  SILER: { a1: 0.12, b1: 1.1, a2: 0.005, a3: 0.0001, b3: 0.09 }, // background yearly hazard, Siler model fitted to forager life tables (Gurven and Kaplan 2007), lowered where diseases and hunger are simulated
+  WEAK_HEART_DEATH: 0.002, // daily death chance from the weak heart condition after 30
+  INBREEDING_MORTALITY: 4, // hazard multiplier 1 + 4f: a child of first cousins (f = 1/16) has 25% higher mortality
+  WEANING_YEARS: 2.5, // foragers wean at about 2-3 years
+  CONCEPTION_PER_DAY: 0.07, // chance per game day (half a month) for a cycling woman with her partner; fecundability is about 0.2 a month
+  TEEN_FECUNDITY: 0.5, // adolescent subfecundity: conception half as likely before 18
+  FAT_FOR_FERTILITY: 17, // Frisch: about 17% body fat for menarche, ovulation fades below it
+  LEAN_TIMES_FERTILITY: 0.4, // conception multiplier while the band store holds under two days of food (stress and hunger lower fertility)
+  AMENORRHEA_FACTOR: 0.05, // nursing suppresses ovulation: forager birth spacing is about 3-4 years
+  TWIN_CHANCE: 0.012, // about 1.2% of births are twins
+  IDENTICAL_TWIN_SHARE: 0.3, // about a third of twins are identical
+  MATERNAL_DEATH: 0.01, // premodern maternal deaths: about 1-1.5% per birth
+  STILLBIRTH: 0.03, // premodern stillbirth rate: about 3%
+  AFFAIR_CONCEPTION_SHARE: 0.3, // share of conception chances that come from a woman's lover rather than her husband
+  PARTNER_REACH: 30, // partners must be within this many tiles to conceive
+  // mind (section 8)
+  NEED_MOOD_SCALE: 0.4, // mood points per need weight point at an empty or full need
+  MOODLET_STACK_MAX: 3, // a repeated moodlet stacks up to 3 times with diminishing effect
+  EMOTE_TICKS: 60, // an emote shows for 3 seconds at 1x
+  BUBBLE_TICKS: 50, // a speech bubble shows for 2.5 seconds at 1x
+  STRESS_MOOD: 35, // stress builds under this mood and fades over it
+  BREAK_STRESS: 70, // mental breaks can happen over this stress
+  BREAK_CHANCE_PER_HOUR: 0.03, // break chance per game hour at full stress
+  MADNESS_CHANCE: 0.03, // chance an extreme break leaves the person mad
+  COPING_TRAIT_CHANCE: 0.15, // chance a break leaves a coping trait
+  INSPIRATION_MOOD: 80, // inspiration can strike over this mood
+  INSPIRATION_CHANCE: 0.01, // inspiration chance per game hour of high mood
+  // work and the AI (section 11)
+  SLEEP_HOUR: 21, // people go to sleep around 21:00 (chronotype shifts it by up to 2 hours)
+  WAKE_HOUR: 6, // and wake around 6:00
+  THREAT_RADIUS: 4, // fire or lava this close makes a person flee
+  EXPLORE_RANGE: 25, // explorers roam up to this many tiles from camp
+  SOCIAL_RADIUS: 20, // people look for company within this many tiles
+  LEISURE_RANGE: 20, // talk, play and lessons happen within this many tiles of camp
+  CHASE_TIMEOUT_HOURS: 3, // a person walking after someone gives up after this many game hours
+  MEAL_SHARE: 0.5, // a meal is half of daily energy needs (two big meals a day)
+  FORAGE_HOURS: 6, // hours of gathering per foraging trip (one long trip a day, as foragers do)
+  FISH_HOURS: 6, // hours per fishing trip
+  FORAGE_SAMPLES: 24, // tiles a forager compares when choosing where to go
+  FORAGE_RADIUS: 12, // tiles around camp a band forages (up to four hours' walk)
+  FORAGE_RETURN_MUL: 6, // the plant table is kcal per hour of picking; real forager returns are 1000-3000 kcal/h (Decision 010; hunting brings the meat since phase 3)
+  SMALL_GAME_KCAL_PER_HOUR: 150, // snares, eggs, grubs and lizards gathered on the way (big game is hunted since phase 3)
+  FORAGE_KCAL_PER_VEG: 300, // kcal gathered per point of vegetation density taken from a tile (picking thins plants, it does not clear them)
+  FISH_KCAL_PER_HOUR: 1500, // forager fishing returns are about 500-2000 kcal an hour
+  POISON_CHANCE: 0.02, // chance per trip an unskilled forager eats a poison plant where they grow
+  STORE_TARGET_DAYS: 3, // a band forages hard until its store holds this many days of food
+  AUTUMN_STORE_MUL: 3, // in autumn bands lay up three times as much for the winter (nuts, dried berries, roots)
+  WINTER_SPOIL_MUL: 0.4, // food keeps better in the cold
+  YOUNG_LEARNING: 1.5, // children and teens learn skills 50% faster
+  SKILL_XP_RATE: 0.08, // skill points per hour of practice at level 0 (a year of daily foraging gives about level 4)
+  TEACH_XP: 0.3, // skill points a lesson gives a child at level 0
+  // bands (section 12, Stone era)
+  CAMP_RADIUS: 3, // tiles around the fire people sleep and gather in
+  CAMP_SEARCH_RADIUS: 15, // a new band looks this far for a camp spot
+  CAMP_CANDIDATES: 40, // spots compared when choosing a camp
+  CAMP_WATER_MAX: 3, // a camp must be this close to fresh water (an hour's walk)
+  WATER_SEARCH_RADIUS: 30, // people look this far for water
+  BAND_START_STORE: 30000, // a new band carries a few days of food
+  FIRE_FUEL_START: 4, // days of firewood a new camp starts with
+  FIRE_FUEL_TARGET: 4, // a band keeps about this many days of firewood
+  STORE_SPOIL_PER_DAY: 0.05, // share of the food store lost per game day (15 real days) to spoilage
+  SHELTER_WORK: 20, // work hours per shelter level (windbreaks, then huts)
+  MIGRATE_FOOD_PER_PERSON: 300, // food around camp per person under which the band counts a poor day
+  MIGRATE_STORE_KCAL: 1500, // a store under this many kcal per member also counts a poor day (the land is not feeding them)
+  MIGRATE_POOR_DAYS: 3, // poor days before the band looks for a new camp
+  MIGRATE_MIN_DAYS: 12, // a band moves at most twice a year
+  MIGRATE_RADIUS: 50, // how far a band looks for a new camp
+  SETTLE_DAYS: 24, // a band that stays a year in one place without going hungry settles (section 12)
+  SETTLE_MIN_PEOPLE: 8, // too few people do not found a village
+  TOWN_SPLIT_SIZE: 160, // a settled town sends colonists only once it is crowded
+  TOWN_BUILDERS_PER_SITE: 12, // one more building site at once per this many people
+  TOWN_PEOPLE_PER_FIELD: 4, // the planner keeps one 3x3 field per this many people
+  TOWN_PLACE_TRIES: 40, // candidate spots the planner samples for a new building
+  TOWN_MAX_SPREAD: 20, // extra tiles the building ring widens by when the planner finds no room
+  TOWN_PATH_CAP: 3000, // node cap of the dry-land path check from the plaza to a new building
+  FIELD_KCAL: 200000, // kcal a fully grown 3x3 field gives at harvest (about 4 people for a year)
+  CROP_GROW_DAYS: 10, // good growing days a crop needs to ripen fully (spring and summer have 12)
+  CROP_MIN_C: 6, // day temperature under which crops do not grow
+  CROP_SOIL_WATER: 35, // soil water at which crops grow at full speed
+  GRANARY_SPOIL_MUL: 0.3, // a granary keeps the store: spoilage times this
+  RUIN_DAYS: 240, // buildings of a vanished band decay to nothing in about 10 years
+  FARM_SCORE: 45, // sowing and harvest cannot wait: they beat foraging
+  BUILD_HOURS: 3, // hours of one building or farming shift
+  BAND_SPLIT_SIZE: 35, // forager bands are about 25-50 people; past 35 one splits so camps spread over the land
+  BAND_MIN_SPLIT: 8, // the smallest group that leaves to found a band
+  STRANGER_CHANCE: 0.03, // daily chance a wanderer from beyond the map joins a band (about every year and a half): new blood for small worlds
+  MAX_GRAVES: 400, // graves kept on the map
+  // social life (section 10)
+  REL_MAX: 60, // relationships kept per person (kin are never dropped)
+  REL_FORGET_TICKS: 28800, // the dead who were not kin are forgotten after 2 years
+  FLIRT_ATTRACTION: 45, // attraction needed to flirt
+  FLIRT_ROMANCE: 8, // romance a successful flirt adds
+  ROMANCE_MIN_ATTRACTION: 35, // a single only courts someone at least this attractive (both ways)
+  ROMANCE_PER_DAY: 4, // romance gained per day of courting at attraction 50 (marriage in about a year)
+  MATE_SEARCH_RADIUS: 60, // singles look for partners this far, so bands marry into each other
+  MAX_AGE_GAP: 15, // largest age gap between partners
+  MARRY_OPINION: 10, // the partner's opinion needed to accept a proposal
+  DIVORCE_OPINION: -30, // both spouses below this opinion may divorce
+  DIVORCE_CHANCE: 0.02, // daily divorce chance for such a couple
+  DIVORCE_ON_BETRAYAL: 0.4, // chance a spouse who learns of an affair divorces
+  AFFAIR_CHANCE: 0.003, // daily chance an unfaithful spouse starts an affair (less for the faithful)
+  AFFAIR_WITNESS_CHANCE: 0.05, // daily chance someone in the band stumbles on an affair
+  SECRETS_MAX: 400, // secrets remembered by the world
+  SECRET_PUBLIC_AT: 5, // a secret known by more than this many people raises notoriety
+  MURDER_SCHEME_CHANCE: 0.002, // daily chance a cruel or vengeful person starts plotting against a deep rival
+  MURDER_OPINION: -60, // opinion under which someone is a deep rival
+
+  PERSON_DOT_SCALE: 6, // under this many screen px per tile people are drawn as dots
+  ICON_MIN_SCALE: 16, // emotes and speech icons show from this zoom
+  GRAVE_MIN_SCALE: 12, // graves show from this zoom
+
+  FOREST_TREE_SHARE: 0.2, // the plant-trees brush keeps biomes with at least this tree share and turns open land into forest
+
+  // ---- Animals and ecosystem (section 4, phase 3) ----
+  ANIMAL_CELL_TILES: 8, // spatial hash cell for animals (rebuilt every game hour)
+  ANIMAL_THINK_ACTIVE: 5, // ticks between AI steps of chasing and fleeing animals (calm ones think once a game hour)
+  ANIMAL_MOVE_EVERY: 5, // calm animals take their steps in batches of this many ticks (chasers and fleers move every tick); divides the 25-tick hour
+  ANIMAL_RECALC_TICKS: 150, // ticks between recomputing an animal's mass, speed, needs and heat stress
+  ANIMAL_WALK_SHARE: 0.3, // walking speed as a share of running speed
+  ANIMAL_ALLELE_SD: 0.06, // spread of founder alleles around the subspecies mean
+  ANIMAL_MUTATION_RATE: 0.004, // chance per allele per birth
+  ANIMAL_MUTATION_SD: 0.04, // size of a mutation step
+  ANIMAL_SIZE_EFFECT: 0.4, // body mass +-40% across the size gene range
+  KLEIBER_KCAL: 70, // basal kcal per real day = 70 kg^0.75 (Kleiber)
+  FIELD_METABOLISM: 2.5, // field metabolic rate over basal for wild animals (about 2-3x)
+  FUR_COLD_C: 15, // the cold limit moves this many C across the fur gene range
+  SIZE_COLD_C: 6, // and this many across the size gene range (Bergmann's rule)
+  HEAT_GENE_C: 12, // the heat limit moves this many C across the heat gene range
+  THERMAL_COST_PER_C: 0.03, // extra energy per C outside the comfort range
+  THERMAL_LETHAL_C: 14, // C outside the comfort range where exposure starts to kill
+  THERMAL_HAZARD: 0.002, // death chance per hour per C beyond the lethal margin
+  GENE_UPKEEP: 0.08, // extra energy for thick fur, fast muscles and heat tolerance (selection pushes back without need)
+  HIBERNATION_METABOLISM: 0.15, // share of energy burned while hibernating
+  HIBERNATE_BELOW_C: 0, // bears den up in winter below this day temperature
+  MIN_RESERVE_GAME_DAYS: 1.5, // reserves last at least this many game days (Decision 015)
+  HUNTER_RESERVE_GAME_DAYS: 4, // the same floor for hunters, whose meals come days apart
+  STARVE_HAZARD_PER_HOUR: 0.15, // death chance per hour with no reserve left
+  THIRST_HAZARD_PER_HOUR: 0.1, // death chance per hour without water
+  WEAN_SHARE: 0.25, // young drink milk for this share of the time to maturity
+  LACTATION_PER_YOUNG: 0.12, // extra energy a nursing mother burns per young at the breast
+  PREY_KG_PER_HUNTER: 150, // live prey (kg) a hunter the size of a wolf needs on its land before its group may add young
+  PREY_COUNT_RADIUS: 20, // tiles around the mother counted as the group's hunting land
+  MATE_RESERVE: 0.75, // a female hunter conceives only when well fed (lean years, fewer litters)
+  BREED_VEG: 30, // a grazing female conceives freely where the land around holds at least this vegetation density
+  BREED_VEG_POWER: 3, // below it, the chance falls with the cube of the shortfall (thin pasture, few young, but not none)
+  MATE_RESERVE_GRAZER: 0.85, // a grazing female conceives only when well fed (crowded herds breed less long before they starve)
+  MATE_CHANCE_PER_HOUR: 0.15, // chance per hour that a female in breeding condition mates
+  MATE_RADIUS: 14, // tiles a female looks for males
+  MATE_FAR_MUL: 3, // with no mate in reach, a female looks this many times farther (rare species, loners)
+  APPETITE_HUNGRY: 1.8, // grazing intake while reserves are below full
+  GRAZE_KCAL_PER_VEG: 200, // kcal a grazer gets per point of vegetation density eaten
+  GRAZE_MASS_EXPONENT: 0, // Jarman-Bell: kcal per point of vegetation scales with (mass / 50 kg) to this power
+  GRAZE_MIN_VEG: 6, // grazers cannot crop a tile below this density
+  BROWSE_SHARE: 0.5, // share of a browser's food that comes from tree leaves on a wooded tile
+  BROWSE_KCAL_PER_TILE_DAY: 500, // leaves and twigs a wooded tile gives browsers per day (grow back daily)
+  DUNG_CHANCE_PER_KG: 0.0004, // chance per grazing hour per kg that dung raises the tile fertility by 1
+  COLONY_RANGE: 6, // colony animals graze this far from the burrow
+  BURROW_RADIUS: 3.5, // within this distance of the burrow a fleeing colony animal hides
+  MIGRATION_TILES_PER_HOUR: 1.5, // a migrating herd leader's home moves this far per hour on the way
+  MIGRATION_RANGE: 25, // tiles between a migrating herd's summer range and its winter range (toward the equator)
+  WATER_DAYS: 1, // game days an animal lasts between drinks on bare ground
+  GREEN_VEG: 55, // grazers on land at least this green need no drinking water (they get it from the plants)
+  GRAZE_SEARCH: 6, // tiles a lone grazer or herd leader looks around for better grazing, plus half its running speed
+  DRINK_REACH: 12, // water this close counts as drunk each hour (the short trip is not simulated)
+  THIRSTY_GRAZE: 0.6, // below this water level grazers pick pasture within reach of water
+  ANIMAL_WATER_SEARCH: 30, // tiles an animal searches for water
+  WATER_WAYPOINT_TILES: 3, // a thirsty animal walks to water in legs this long along a walkable path
+  HUNT_RESERVE: 0.9, // predators hunt below this reserve
+  YOUNG_HIDDEN_CHANCE: 0.7, // chance a hunter overlooks a hidden fawn or calf farther than 3 tiles
+  SEARCH_IMAGE_MUL: 3, // a prey species' share of all prey on the map, times this, caps its local share (hunters seldom chase a rare species)
+  PREY_SWITCH_SHARE: 0.3, // prey switching: a species making share s of the prey in sight weighs (s / (s + this))^2, so a rare one is mostly passed over
+  PREY_KG_RATIO: 1.5, // a predator (or pack) takes prey up to this many times its mass
+  HUNT_ODDS: 0.45, // chance a sprint ends in a kill against healthy prey of equal speed and mass, before weakness, pack, speed and cover
+  HUNT_CATCH_RANGE: 6, // a won chase still ends in the kill if the hunter is this close when its stamina runs out
+  FOREST_COVER: 0.5, // hunt odds share when herd prey runs among trees (deer escape into the forest)
+  FLEE_TICKS: 50, // ticks an animal keeps running after a scare
+  PREDATOR_WARY: 1.0, // grazing within this many fear radii of a predator is worth less, hunting or not (herds drift away)
+  PREDATOR_AVOID: 0.6, // how much less: share of a spot's grazing value lost right next to the predator, fading with distance
+  PREDATOR_CALM_SHARE: 0.45, // ...and this share of that distance from one that rests or eats (a sated hunter is tolerated closer)
+  ALARM_RADIUS: 8, // herd members this close bolt when one of them flees
+  NOTICE_CHANCE: 0.1, // chance per AI step that an animal notices a stalking hunter inside its fear radius
+  HABITUATION_PER_HOUR: 0.004, // habituation gained per hour near people that do not hunt (habituating species)
+  DISPERSAL_SEARCH: 40, // tiles a lone wolf, fox or lion searches for a pack or mate to join
+  DISPERSAL_CHANCE: 0.15, // daily chance that a male below the top ranks leaves his group
+  PROVISION_RANGE: 10, // tiles within which an adult hunter feeds the grown young of its pack
+  GUT_SHARE: 0.2, // a predator gorges up to this share of its body mass in meat, digested at need over the next days
+  MEAT_SHARE: 0.55, // edible share of body mass
+  MEAT_KCAL_PER_KG: 1900, // kcal per kg of a wild carcass eaten with organs and fat
+  SMALL_PREY_KG: 10, // prey lighter than this is eaten almost whole
+  SMALL_PREY_MEAT_SHARE: 0.8, // edible share of small prey
+  MEAT_HALF_LIFE_HOURS: 6, // meat on a corpse halves this fast (a game hour is about 15 real hours)
+  SCENT_RANGE_MUL: 1.5, // hunters smell carrion this many times farther than they see prey
+  CORPSE_MIN_KCAL: 400, // scavengers look for corpses with at least this much meat
+  BONE_DAYS: 12, // game days bones lie before they return to the soil
+  BONE_FERTILITY_PER_KG: 0.05, // fertility added to the tile per kg of the animal when the bones go
+  FISH_CELL: 16, // fish stock areas are this many tiles across
+  FISH_CELL_KCAL: 400000, // kcal a full fish stock area yields before it is empty
+  FISH_REGROWTH: 0.08, // logistic regrowth of fish stocks per day
+  RAT_STORE_PER_PERSON: 3000, // rats find camps whose store holds more than this per person
+  PEST_MAX_PER_CAMP: 40, // rats stop breeding once this many live around one camp (fewer when the store is small)
+  RAT_ARRIVAL_CHANCE: 0.05, // daily chance that rats move into such a camp
+  SEED_GRAZER_SHARE: 0.12, // share of the plant growth on its land that the groups of one grazing species placed at world creation eat
+  SEED_PREDATOR_SHARE: 0.012, // the same for hunters (prey turn plants into meat with about a tenth efficiency)
+  GROUP_FULL_MUL: 2, // a colony, pack or pride this many times its usual top size stops breeding; a herd splits
+  HOMELESS_HAZARD_PER_DAY: 0.25, // daily death chance of a colony animal without a burrow (birds of prey, stoats, cold nights)
+  HOMELESS_GRAZER_HAZARD_PER_DAY: 0.06, // the same for big grazers of a herd without a range (deer, sheep, goats, boars)
+  TRESPASS_HAZARD_PER_DAY: 0.15, // daily death chance of an adult hunter without a territory (fights with residents)
+  TERRITORY_TILES: 10, // a colony or pack needs this much space between its home and the next one
+  STALK_HOURS: 3, // a predator stalks this long before giving up
+  TIRED_SPEED: 0.7, // speed share of a winded animal
+  SEED_MIN_HUNTER_GROUPS: 7, // fewest packs or prides of a hunter placed when its land has room for them
+  SEED_MAX_GROUPS: 600, // most groups of one species placed at world creation
+  SUBSPECIES_DISTANCE: 0.04, // RMS allele distance from the founding mean that makes a new subspecies
+  NO_INTERBREED_DISTANCE: 0.12, // subspecies this far apart cannot interbreed
+  SPECIATION_MIN_POP: 20, // smallest population that can become a subspecies
+  SPECIATION_CELL: 16, // tiles per cell when splitting a subspecies into populations
+  SPECIATION_LINK: 2, // cells within this distance belong to one population
+  HUNT_HOURS: 4, // hours a hunter stalks before giving up
+  HUNT_THROW_RANGE: 3, // tiles from which a hunter can throw or shoot
+  HUNT_BASE_CHANCE: 0.3, // chance per throw before skill, weapon and dog
+  HUNT_CARRY_KCAL: 40000, // most meat a hunter carries home from one kill
+  HUNT_INJURY_CHANCE: 0.08, // chance a missed throw at a boar, bear, aurochs or elk ends with the hunter hurt
+
+  // ---- Terrain tools and UI (sections 20 and 22) ----
+  BRUSH_MIN: 1, // spec section 20: brush sizes 1-20
+  BRUSH_MAX: 20, // spec section 20
+  BRUSH_DEFAULT: 4, // starting brush size
+  UNDO_STEPS: 10, // spec section 20: undo for the last 10 terrain edits
+  CLOUD_STAMP_SPACING: 8, // tiles between clouds laid by dragging a cloud tool
+  TOOL_REPEAT_MS: 60, // a held brush re-applies at this interval (raise and lower keep working while held)
+  RAISE_STEP: 3, // height units added at the brush center per application
+  ISLAND_RADIUS: [6, 14, 28], // small, medium and large island stamps
+  MOUNTAIN_HEIGHT: 70, // height units a mountain stamp adds at its peak
+  VOLCANO_RADIUS: 7, // volcano stamp cone radius
+  RIVER_DEPTH: 2, // water depth of a drawn river
+  LAKE_DEPTH: 3, // water depth of a drawn lake
+  LONG_PRESS_MS: 500, // spec section 1: long-press to inspect on touch
+  TAP_SLOP_PX: 8, // movement that still counts as a press, not a drag
+  FEED_MAX: 60, // event feed lines kept
+  AUTOSAVE_MINUTES: 5, // spec section 23: autosave every 5 real minutes
+  SAVE_FORMAT_VERSION: 2, // spec section 23: every save stores a format version (2: phase 2 tile fields and world state)
+  THUMBNAIL_PX: 96, // save slot minimap thumbnail size
+};

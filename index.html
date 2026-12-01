@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Pixel Genesis</title>
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="assets/fonts/pixelify-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="no-world">
+  <div id="app">
+    <canvas id="map"></canvas>
+
+    <header id="topbar" class="hidden"><span id="speeds"></span></header>
+
+    <aside id="feed" class="ui panel wbwin hidden">
+      <h3 class="wbtitle" data-i18n="feed.title"></h3>
+      <button id="feedClose" class="wbclose" data-i18n-title="common.close"></button>
+      <ol id="feedList"></ol>
+    </aside>
+
+    <aside id="inspector" class="ui panel wbwin hidden">
+      <h3 class="wbtitle" data-i18n="inspector.title"></h3>
+      <button id="inspClose" class="wbclose" data-i18n-title="common.close"></button>
+      <div id="inspectorBody"></div>
+    </aside>
+
+    <!-- the selected power, bottom left over the bar, with a cross to drop it (WorldBox) -->
+    <div id="selPower" class="ui selpower hidden"><span id="selIcon"></span><button id="selClear" data-i18n-title="power.clear"></button></div>
+
+    <footer id="toolbar" class="ui">
+      <div id="powerTip" class="powertip hidden"><b id="tipName"></b><span id="tipDesc"></span></div>
+      <div class="brushrow hidden picks" id="pickRow"></div>
+      <div id="tabs" class="tabs" role="tablist"></div>
+      <div class="bar">
+        <button id="btnBack" class="redbtn tall hidden" data-i18n-title="power.back"></button>
+        <div id="mainPanel" class="mainpanel">
+          <div class="grp"><button id="btnPause" class="pw" data-i18n-title="top.pause"></button><button id="btnSpeed" class="pw"></button></div>
+          <div class="grp"><button id="btnInspect" class="pw" data-i18n-title="tool.inspect"></button><button id="btnLog" class="pw" data-i18n-title="feed.title"></button><button id="btnPhylo" class="pw" data-i18n-title="tool.phylogeny"></button></div>
+          <div class="grp"><button id="btnSave" class="pw red" data-i18n-title="top.save"></button><button id="btnMenu" class="pw" data-i18n-title="top.menu"></button></div>
+          <div id="stats" class="stats">
+            <div class="srow head"><span id="worldName"></span><span id="moon"></span></div>
+            <div class="srow"><span data-i18n="stats.age"></span><span id="date"></span></div>
+            <div class="srow"><span data-i18n="stats.era"></span><span id="age"></span></div>
+            <div class="srow"><span data-i18n="stats.population"></span><span id="pop"></span></div>
+            <div class="srow"><span data-i18n="stats.beasts"></span><span id="statBeasts"></span></div>
+            <div class="srow"><span data-i18n="stats.deaths"></span><span id="statDeaths"></span></div>
+            <div class="srow"><span data-i18n="stats.houses"></span><span id="statHouses"></span></div>
+            <span id="effective" class="tb-eff"></span>
+          </div>
+        </div>
+        <div id="tools" class="tools"></div>
+        <div class="brushrow" id="brushRow">
+          <label><span data-i18n="brush.size"></span> <output id="brushOut"></output>
+            <input id="brushSize" type="range"></label>
+          <span class="row"><button id="shapeRound" class="icon small" data-i18n-title="brush.round"></button>
+          <button id="shapeSquare" class="icon small" data-i18n-title="brush.square"></button>
+          <button id="btnUndo" class="icon small" data-i18n-title="undo"></button></span>
+          <span class="hint" data-i18n="hint.shift"></span>
+        </div>
+        <div class="brushrow hidden" id="modeRow">
+          <span data-i18n="mode.title"></span>
+          <span id="modes"></span>
+        </div>
+      </div>
+      <canvas id="minimap"></canvas>
+    </footer>
+
+    <pre id="debug" class="ui hidden"></pre>
+    <div id="toast" class="ui hidden"></div>
+
+    <!-- dialogs -->
+    <div id="menu" class="modal">
+      <div class="dialog menu">
+        <h1 data-i18n="app.title"></h1>
+        <p class="tagline" data-i18n="app.tagline"></p>
+        <button id="mContinue" class="big hidden" data-i18n="menu.continue"></button>
+        <button id="mNew" class="big" data-i18n="menu.new"></button>
+        <button id="mLoad" class="big" data-i18n="menu.load"></button>
+        <button id="mSettings" class="big" data-i18n="menu.settings"></button>
+        <button id="mCredits" class="big" data-i18n="menu.credits"></button>
+      </div>
+    </div>
+
+    <div id="newWorld" class="modal hidden">
+      <form class="dialog form" id="newForm">
+        <h2 data-i18n="new.title"></h2>
+        <label><span data-i18n="new.name"></span><input id="nwName" maxlength="40"></label>
+        <label><span data-i18n="new.seed"></span><span class="row"><input id="nwSeed" maxlength="40"><button type="button" id="nwRandom" data-i18n="new.random"></button></span></label>
+        <label><span data-i18n="new.size"></span><select id="nwSize"></select></label>
+        <label><span data-i18n="new.mapType"></span><select id="nwType"></select></label>
+        <label><span data-i18n="new.sea"></span><span class="row"><small data-i18n="new.low"></small><input id="nwSea" type="range" min="0" max="100"><small data-i18n="new.high"></small></span></label>
+        <label><span data-i18n="new.temperature"></span><span class="row"><small data-i18n="new.cold"></small><input id="nwTemp" type="range" min="-100" max="100" value="0"><small data-i18n="new.hot"></small></span></label>
+        <label><span data-i18n="new.moisture"></span><span class="row"><small data-i18n="new.dry"></small><input id="nwMoist" type="range" min="-100" max="100" value="0"><small data-i18n="new.wet"></small></span></label>
+        <label class="check"><input id="nwDisasters" type="checkbox" checked><span data-i18n="new.disasters"></span></label>
+        <div class="buttons"><button type="button" class="cancel" data-i18n="common.cancel"></button><button type="submit" class="primary" data-i18n="new.create"></button></div>
+      </form>
+    </div>
+
+    <div id="loadDialog" class="modal hidden">
+      <div class="dialog form">
+        <h2 data-i18n="load.title"></h2>
+        <ul id="slotList" class="slots"></ul>
+        <div class="buttons"><button type="button" class="cancel" data-i18n="common.close"></button></div>
+      </div>
+    </div>
+
+    <div id="saveDialog" class="modal hidden">
+      <form class="dialog form" id="saveForm">
+        <h2 data-i18n="save.title"></h2>
+        <label><span data-i18n="save.slot"></span><input id="saveSlot" maxlength="40" required></label>
+        <div class="buttons"><button type="button" class="cancel" data-i18n="common.cancel"></button><button type="submit" class="primary" data-i18n="save.save"></button></div>
+      </form>
+    </div>
+
+    <div id="settingsDialog" class="modal hidden">
+      <form class="dialog form" id="settingsForm">
+        <h2 data-i18n="settings.title"></h2>
+        <label><span data-i18n="settings.language"></span><select id="setLang"></select></label>
+        <label><span data-i18n="settings.uiScale"></span><span class="row"><input id="setScale" type="range" min="75" max="150" step="5"><output id="setScaleOut"></output></span></label>
+        <label class="check"><input id="setEdge" type="checkbox"><span data-i18n="settings.edgePan"></span></label>
+        <label><span data-i18n="settings.autosave"></span><input id="setAutosave" type="number" min="0" max="60"></label>
+        <label><span data-i18n="settings.budget"></span><input id="setBudget" type="number" min="2" max="30"></label>
+        <div class="buttons"><button type="button" class="cancel" data-i18n="common.close"></button></div>
+      </form>
+    </div>
+
+    <div id="phyloDialog" class="modal hidden">
+      <div class="dialog form wide">
+        <h2 data-i18n="phylo.title"></h2>
+        <ul id="phyloList" class="phylo"></ul>
+        <div class="buttons"><button type="button" class="cancel" data-i18n="common.close"></button></div>
+      </div>
+    </div>
+
+    <div id="creditsDialog" class="modal hidden">
+      <div class="dialog form">
+        <h2 data-i18n="credits.title"></h2>
+        <p data-i18n="credits.text"></p>
+        <div class="buttons"><button type="button" class="cancel" data-i18n="common.close"></button></div>
+      </div>
+    </div>
+
+    <div id="errorDialog" class="modal hidden">
+      <div class="dialog form">
+        <h2 data-i18n="error.title"></h2>
+        <p id="errorText"></p>
+        <div class="buttons"><button type="button" id="errorResume" class="primary" data-i18n="error.resume"></button></div>
+      </div>
+    </div>
+
+    <div id="loading" class="modal hidden"><div class="dialog"><p id="loadingText"></p></div></div>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
