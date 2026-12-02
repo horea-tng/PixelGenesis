@@ -304,7 +304,7 @@ function fertilityDay(w, p, rng, bus, age) {
   if (fp < CONFIG.FAT_FOR_FERTILITY) c *= Math.max(0, (fp - CONFIG.ESSENTIAL_FAT_PCT.F) / (CONFIG.FAT_FOR_FERTILITY - CONFIG.ESSENTIAL_FAT_PCT.F));
   if (b.nursing) c *= CONFIG.AMENORRHEA_FACTOR;
   const band = bandOf(w, p);
-  if (band && band.store < band.members.length * 2 * 2000) c *= CONFIG.LEAN_TIMES_FERTILITY;
+  if (band && band.store < band.members.length * CONFIG.LEAN_STORE_DAYS * CONFIG.BAND_KCAL_PER_HEAD_DAY) c *= CONFIG.LEAN_TIMES_FERTILITY; // fewer babies while the store could not carry the band through a winter
   const pa = ageOf(w, partner);
   if (pa > 50) c *= Math.max(0.2, 1 - (pa - 50) * 0.03);
   if (!rng.chance(c)) return;

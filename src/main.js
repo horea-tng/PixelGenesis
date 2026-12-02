@@ -71,7 +71,8 @@ class Game {
     this.bus.on('newChief', (e) => this.ui.log('event.newChief', { who: who(e.id) }));
     this.bus.on('bandMoved', (e) => this.ui.log('event.bandMoved', { band: this.world.state.bands.find((b) => b.id === e.band)?.name || '' }, [e.x, e.y]));
     this.bus.on('settled', (e) => this.ui.log('event.settled', { band: this.world.state.bands.find((b) => b.id === e.band)?.name || '' }, [e.x, e.y]));
-    this.bus.on('townGrew', (e) => this.ui.log('event.townGrew', { band: this.world.state.bands.find((b) => b.id === e.band)?.name || '', stage: e.stage }, [e.x, e.y]));
+    this.bus.on('townGrew', (e) => this.ui.log('event.townGrew', { band: this.world.state.bands.find((b) => b.id === e.band)?.name || '', stage: t(`stage.${e.stage}`) }, [e.x, e.y]));
+    this.bus.on('townEra', (e) => this.ui.log('event.townEra', { band: this.world.state.bands.find((b) => b.id === e.band)?.name || '', era: t(`era.${e.era}`) }, [e.x, e.y]));
     this.bus.on('bandSplit', (e) => this.ui.log('event.bandSplit', { band: this.world.state.bands.find((b) => b.id === e.to)?.name || '' }, [e.x, e.y]));
     this.bus.on('strangerJoined', (e) => this.ui.log('event.stranger', { who: who(e.id) }, [e.x, e.y]));
     // animals (phase 3)
@@ -90,6 +91,7 @@ class Game {
     this.resize();
     this.scheduleAutosave();
     this.ui.showMenu();
+    setTimeout(() => this.startDemo(), 60); // a small live world behind the main menu (WorldBox)
     requestAnimationFrame((now) => this.frame(now));
   }
 
@@ -108,7 +110,28 @@ class Game {
     }, 30);
   }
 
+  // The title screen: a small generated world with its animals runs behind the menu while the
+  // camera drifts over it. It is never saved; New world or Load replaces it.
+  startDemo() {
+    if (this.world || this.demo) return;
+    const w = generateWorld({ seed: String((Math.random() * 1e6) | 0), size: CONFIG.DEMO_WORLD_SIZE });
+    this.demo = { world: w, sim: createSim(w, new EventBus()), t: 0, acc: 0 };
+    this.renderer.setWorld(w);
+    this.camera.frame(w.size, 0, 0);
+    this.camera.zoom = this.camera.targetZoom = CONFIG.DEMO_ZOOM;
+  }
+  demoFrame(dt) {
+    const d = this.demo;
+    d.t += dt; d.acc += dt * CONFIG.DEMO_SPEED * CONFIG.TICKS_PER_SECOND;
+    const t0 = performance.now();
+    while (d.acc >= 1 && performance.now() - t0 < 8) { d.sim.step(); d.acc--; }
+    d.acc = Math.min(d.acc, 2);
+    const s = d.world.size, r = s * 0.14, a = d.t * 0.03;
+    this.camera.centerOn(s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a * 0.7) * r * 0.8);
+  }
+
   setWorld(world, systemsData) {
+    this.demo = null;
     document.body.classList.remove('no-world');
     this.world = world;
     this.sim = createSim(world, this.bus);
@@ -216,7 +239,7 @@ class Game {
     if (def && def.race) {
       const p = spawnPerson(w, rng, x, y, { race: def.race });
       if (!p) { if (!quiet) this.ui.toast(t('event.spawnFailed')); return; }
-      if (!quiet) { this.ui.log('event.spawned', { n: 1, tool }, [x, y]); this.ui.selectPerson(p.id); }
+      if (!quiet) this.ui.log('event.spawned', { n: 1, tool }, [x, y]); // no inspector: you keep placing (WorldBox)
       this.ui.updateTop(true);
       return;
     }
@@ -226,7 +249,6 @@ class Game {
       if (!made.length) { if (!quiet) this.ui.toast(t('event.spawnFailed')); return; }
       if (quiet) return;
       this.ui.log('event.animalsSpawned', { n: made.length, species: name('species', SPECIES[sp].id) }, [x, y]);
-      this.ui.selectAnimal(made[0].id);
     }
   }
   setBrush(size, shape) { this.brush = { size: Math.max(CONFIG.BRUSH_MIN, Math.min(CONFIG.BRUSH_MAX, size)), shape }; this.ui.markBrush(); }
@@ -344,6 +366,7 @@ class Game {
         this.tools.apply(this.cursor[0], this.cursor[1]);
       }
     }
+    else if (this.demo) this.demoFrame(dt);
     this.camera.update();
     const r0 = performance.now();
     this.renderer.frame(this.camera, now);

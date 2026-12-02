@@ -216,14 +216,17 @@ export function seedAnimals(w) {
 // ---------- spatial hash (rebuilt every game hour) ----------
 function rebuildAGrid(w) {
   const g = w.agrid; g.clear();
+  (w.pgrid ||= new Map()).clear();
   w.acount = new Array(SPECIES.length).fill(0); w.acountPrey = 0; // living count per species (search images)
   for (const a of w.animals) {
     if (!a.alive) continue;
     w.acount[a.sp]++; if (SPECIES[a.sp].diet !== 'carn') w.acountPrey++;
     const k = ((a.y / CELL) | 0) * 4096 + ((a.x / CELL) | 0);
     let c = g.get(k); if (!c) g.set(k, (c = [])); c.push(a);
+    if (HUNTS[a.sp]) { let q = w.pgrid.get(k); if (!q) w.pgrid.set(k, (q = [])); q.push(a); } // hunters only, for prey looking out
   }
 }
+const HUNTS = SPECIES.map((s) => s.diet === 'carn' || (s.diet === 'omni' && !!s.preyOn));
 export function nearAnimals(w, x, y, r, fn) {
   for (let cy = ((y - r) / CELL) | 0; cy <= ((y + r) / CELL) | 0; cy++) for (let cx = ((x - r) / CELL) | 0; cx <= ((x + r) / CELL) | 0; cx++) {
     const c = w.agrid.get(cy * 4096 + cx);
@@ -358,16 +361,13 @@ function tryMate(w, a, rng) {
   if (territorial(sp) && groupSize(w, a) >= sp.group[1] * CONFIG.GROUP_FULL_MUL + (sp.social === 'pair' || sp.social === 'solitary' ? 6 : 0)) return;
   if (territorial(sp) && groupSize(w, a) + (w.abreeding?.get(a.grp) || 0) * (sp.young[0] + sp.young[1]) / 2 >= sp.group[1] * CONFIG.GROUP_FULL_MUL + (sp.social === 'pair' || sp.social === 'solitary' ? 6 : 0)) return; // litters already on the way fill the range
   if (!rng.chance(CONFIG.MATE_CHANCE_PER_HOUR)) return;
-  // pests live off people's stores: they breed only by a camp with food, and only until the nest is crowded
-  if (sp.pest) {
-    const band = w.state.bands?.find((b) => dist(b.campX, b.campY, a.x, a.y) < CONFIG.CAMP_RADIUS * 3);
-    if (!band || band.store <= 0) return;
-    let n = 0;
-    nearAnimals(w, band.campX, band.campY, CONFIG.CAMP_RADIUS * 3, (o) => { if (o.sp === a.sp) n++; });
-    if (n >= Math.min(CONFIG.PEST_MAX_PER_CAMP, band.store / CONFIG.RAT_STORE_PER_PERSON * 4)) return;
-  }
   // grazers breed only where the pasture is good: crowded, grazed-down land halts births before it starves anyone
-  if (sp.diet !== 'carn' && (sp.graze ?? 1) >= 0.5 && !rng.chance(Math.min(1, (localVeg(w, a) / CONFIG.BREED_VEG) ** CONFIG.BREED_VEG_POWER))) return;
+  if (sp.pest) { // camp rats live off the store: as many as it can feed, and none away from people
+    const band = w.state.bands?.find((b) => dist(b.campX, b.campY, a.x, a.y) < CONFIG.CAMP_RADIUS * 3);
+    if (!band) return;
+    let n = 0; nearAnimals(w, band.campX, band.campY, CONFIG.CAMP_RADIUS * 3, (m) => { if (m.sp === a.sp) n++; });
+    if (n >= band.store / CONFIG.RAT_STORE_PER_RAT) return;
+  } else if (sp.diet !== 'carn' && (sp.graze ?? 1) >= 0.5 && !rng.chance(Math.min(1, (localVeg(w, a) / CONFIG.BREED_VEG) ** CONFIG.BREED_VEG_POWER))) return;
   // hunters breed only when their land holds enough live prey for the whole group plus the litter
   if (sp.diet === 'carn' && preyKgAround(w, a) < CONFIG.PREY_KG_PER_HUNTER * kgOf(w, a) / 45 * (groupSize(w, a) + sp.young[1])) return;
   let best = null, bestR = 0;
@@ -546,13 +546,17 @@ function walkToWater(w, x, y, maxR) {
 
 // Grazing: eat from the tile, move on when it is bare; herds keep near the leader, colonies near the burrow.
 // Predators near (x, y) that could eat animal a, each marked calm when resting or eating.
+// Only the hunters' grid is searched (a few hundred animals, not thousands of rabbits).
 function threats(w, a, x, y, r) {
   const out = [];
-  if (SPECIES[a.sp].diet === 'carn' || SPECIES[a.sp].tame) return out;
-  nearAnimals(w, x, y, r, (o) => {
-    if (!o.alive || o.sp === a.sp || !isAdult(w, o) || !prefersPrey(o, a)) return;
-    out.push({ x: o.x, y: o.y, calm: o.st === 'rest' || o.st === 'eat' || o.st === 'hibernate' });
-  });
+  if (SPECIES[a.sp].diet === 'carn' || SPECIES[a.sp].tame || !w.pgrid) return out;
+  for (let cy = ((y - r) / CELL) | 0; cy <= ((y + r) / CELL) | 0; cy++) for (let cx = ((x - r) / CELL) | 0; cx <= ((x + r) / CELL) | 0; cx++) {
+    const c = w.pgrid.get(cy * 4096 + cx);
+    if (c) for (const o of c) {
+      if (!o.alive || o.sp === a.sp || (o.x - x) ** 2 + (o.y - y) ** 2 > r * r || !isAdult(w, o) || !prefersPrey(o, a)) continue;
+      out.push({ x: o.x, y: o.y, calm: o.st === 'rest' || o.st === 'eat' || o.st === 'hibernate' });
+    }
+  }
   return out;
 }
 function graze(w, a, rng, eff) {
@@ -1013,6 +1017,7 @@ function deserializeAnimals(w, data) {
   if (Array.isArray(data) || !data) { rebuildAGrid(w); groupsDayLeadersOnly(w); for (const a of w.animals) if (a.st === 'hunt' || a.st === 'flee') w.aactive.push(a); return; }
   const get = (id) => w.abyId.get(id);
   w.agrid = new Map(data.grid.map(([k, c]) => [k, c.map(get).filter(Boolean)]));
+  w.pgrid = new Map(); for (const [k, c] of w.agrid) { const q = c.filter((a) => HUNTS[a.sp]); if (q.length) w.pgrid.set(k, q); }
   w.aleaders = new Map(data.leaders); w.agroupSize = new Map(data.sizes);
   w.aterr = new Map(data.terr.map(([k, h]) => [k, h.map(([x, y, grp]) => ({ x, y, grp }))]));
   w.ahomeless = new Set(data.homeless); w.abreeding = new Map(data.breeding);

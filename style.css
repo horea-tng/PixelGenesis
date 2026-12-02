@@ -174,7 +174,7 @@ input[type=checkbox]:checked { background-image: var(--check); border-color: var
 
 /* ---------- menus and dialogs ---------- */
 .modal { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(4, 6, 26, 0.55); }
-#menu { background: radial-gradient(ellipse at center, rgba(10, 16, 60, 0.25), rgba(4, 6, 26, 0.85)); }
+#menu { background: radial-gradient(ellipse at center, rgba(10, 16, 60, 0.05), rgba(4, 6, 26, 0.55)); } /* the live world shows behind */
 .dialog { padding: 1.1em 1.4em 1.2em; min-width: 20em; max-width: min(34em, 94vw); max-height: 92vh; overflow-y: auto; }
 .dialog h1 { margin: 0; font-size: 2.6em; font-weight: 600; color: var(--gold); letter-spacing: 0.02em; line-height: 1.05; text-shadow: 3px 3px 0 var(--ink); }
 .dialog h2 { margin: 0 0 0.8em; padding-bottom: 0.35em; color: var(--gold); font-size: 1.3em; font-weight: 600; border-bottom: 2px solid var(--rule); }

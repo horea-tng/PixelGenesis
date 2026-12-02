@@ -5,6 +5,7 @@
 // the living state into the chunks too (season colours, dry grass, snow, ice, floods, fire, ash,
 // lava, young trees) and redraws a chunk when a system marks it; sky.js draws clouds, lightning,
 // night, comets and the animated fire and lava on top.
+import { oreSprite } from './ore_art.js';
 import { CONFIG } from './config.js';
 import { BIOMES, BIOME, MINERALS } from './data.js';
 import { hash2 } from './rng.js';
@@ -277,7 +278,7 @@ export class Renderer {
     const chosen = (xx, yy) => {
       const j = yy * size + xx;
       if (xx < 0 || yy < 0 || xx >= size || yy >= size || !t.treeAge[j] || t.height[j] < SEA || t.waterType[j]) return false;
-      return (hash2(xx, yy, 4441) & 1023) / 1024 < 0.2 + t.vegDensity[j] / 100 * 0.62;
+      return (hash2(xx, yy, 4441) & 1023) / 1024 < CONFIG.TREE_SHOW_SHARE; // not by vegetation: foraging would make trees jump from tile to tile
     };
     // one tree per chosen tile, and not always one right next to another, so grass shows between them
     const tree = chosen(x, y) && !(chosen(x - 1, y) && (hash2(x, y, 77) & 1)) && !(chosen(x, y - 1) && (hash2(x, y, 78) & 1));
@@ -286,6 +287,7 @@ export class Renderer {
     const age = t.treeAge[i];
     let sp = null;
     if (age && tree) sp = treeSprite(treeLook(t.biome[i], season), age < 3 ? 0 : age < CONFIG.TREE_MATURE_YEARS ? 1 : 2, v, snow);
+    else if (!age && t.resource[i] && t.resourceAmount[i] > 0) sp = oreSprite(t.resource[i] - 1, v); // a deposit: rock with its ore
     else if (!age && t.vegSpecies[i] !== 255 && t.vegDensity[i] >= 45 && (hs & 255) < 70) sp = plantSprite(t.vegSpecies[i], season, v, snow);
     return sp ? { sp, bx: 2 + ((hs >>> 20) % 5), by: 5 + ((hs >>> 24) % 3), tint, tree: !!(age && tree) } : null;
   }
@@ -319,12 +321,19 @@ export class Renderer {
     for (const a of w.animals || []) if (a.alive && a.st !== 'hide' && a.x >= tx0 - 1 && a.x <= tx1 + 1 && a.y >= ty0 - 1 && a.y <= ty1 + 1) near(a.x, a.y);
     if (!list.length) return;
     list.sort((a, b) => a[1] + a[2].by / TPX - (b[1] + b[2].by / TPX));
-    const k = camera.scale() / TPX;
+    // the copy goes exactly where the chunk drew the tree (same snapped chunk origin and scale, same
+    // rounded sprite offset as stamp), so the tree does not jump when someone walks behind it
+    const dpr = camera.dpr, snap = (v) => Math.floor(v * dpr) / dpr;
     ctx.imageSmoothingEnabled = false;
     for (const [x, y, f] of list) {
-      const cv = spriteCanvas(f.sp, f.tint), [sx, sy] = camera.tileToScreen(x + (f.bx - f.sp.baseX) / TPX, y + (f.by - f.sp.h + 1) / TPX);
-      ctx.drawImage(cv, Math.round(sx), Math.round(sy), Math.round(f.sp.w * k), Math.round(f.sp.h * k));
+      const cx = Math.floor(x / CT), cy = Math.floor(y / CT);
+      const [sx, sy] = camera.tileToScreen(cx * CT, cy * CT), [ex, ey] = camera.tileToScreen((cx + 1) * CT, (cy + 1) * CT);
+      const dx = snap(sx), dy = snap(sy), kx = (snap(ex) - dx + 1 / dpr) / CPX, ky = (snap(ey) - dy + 1 / dpr) / CPX;
+      const lx = (x - cx * CT) * TPX + Math.round(f.bx - f.sp.baseX), ly = (y - cy * CT) * TPX + Math.round(f.by - f.sp.h + 1);
+      ctx.globalAlpha = CONFIG.TREE_FRONT_ALPHA; // see-through, so whoever walks behind stays visible
+      ctx.drawImage(spriteCanvas(f.sp, f.tint), dx + lx * kx, dy + ly * ky, f.sp.w * kx, f.sp.h * ky);
     }
+    ctx.globalAlpha = 1;
   }
 
   drawTile(d, x, y, ox, oy) {
@@ -409,11 +418,17 @@ export class Renderer {
     const sp = SPECKS[b];
     const inBloom = !SPRING_ONLY_SPECKS.has(b) || season === 1 || (season === 2 && b === BIOME.flower_meadow);
     if (sp.length && !fresh && !snowy && snow < 1 && !iced && inBloom) { // decoration pixels: flowers, coral, crystals, lava cracks
-      const hs1 = hash2(x, y, 7717), count = 1 + (hs1 % 4);
-      for (let k = 0; k < count; k++) { const hk = hash2(x, y, 7800 + k); put(hk % TPX, (hk >>> 8) % TPX, sp[(hk >>> 16) % sp.length]); }
+      const hs1 = hash2(x, y, 7717);
+      if (BIOMES[b].water) { // coral and kelp: a small clump on some tiles, not confetti
+        if (hs1 % 3 === 0) { const hk = hash2(x, y, 7800), cx = 1 + (hk % (TPX - 3)), cy = 1 + ((hk >>> 8) % (TPX - 3)), c = sp[(hk >>> 16) % sp.length], d = lerp3(c, [20, 60, 80], 0.45);
+          put(cx, cy, c); put(cx + 1, cy, d); put(cx, cy + 1, d); put(cx + 1, cy + 1, lerp3(c, [20, 60, 80], 0.25)); }
+      } else {
+        const count = 1 + (hs1 % 4);
+        for (let k = 0; k < count; k++) { const hk = hash2(x, y, 7800 + k); put(hk % TPX, (hk >>> 8) % TPX, sp[(hk >>> 16) % sp.length]); }
+      }
     }
     if (!land || fresh) return;
-    if (t.resource[i]) { // mineral specks
+    if (t.resource[i] && t.treeAge[i]) { // a deposit under a tree: specks (on open ground it is drawn as a rock, see floraAt)
       const mc = MIN_RGB[t.resource[i] - 1], hm = hash2(x, y, 6007), mx = 1 + (hm % 5), my = 1 + ((hm >>> 8) % 5);
       put(mx, my, mc); put(mx + 1, my, mc); put(mx, my + 1, lerp3(mc, [0, 0, 0], 0.3));
     }

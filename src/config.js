@@ -205,6 +205,12 @@ export const CONFIG = {
   METEOR_METAL_CHANCE: 0.3, // chance a meteor leaves metal (iron, sometimes mythril)
 
   // sky and effects (section 21)
+  POWER_TIP_MS: 2500, // how long the picked power's description stays on screen
+  DEMO_WORLD_SIZE: 128, // the live world behind the main menu
+  DEMO_ZOOM: 2.2, // how close the menu camera flies over it
+  DEMO_SPEED: 4, // and how fast its time runs
+  TREE_FRONT_ALPHA: 0.55, // a tree standing in front of someone is drawn this opaque over them (they show through the crown)
+  TREE_SHOW_SHARE: 0.72, // share of tiles with a tree that show one (the rest are the gaps between crowns); fixed per tile so trees never jump
   FLORA_MIN_SCALE: 5, // CSS px per tile from which trees are drawn as sprites; further out each tree is a small coloured square (WorldBox)
   TILE_DITHER: false, // dithered pixels where two biomes meet (off: crisp tile edges like WorldBox)
   ALWAYS_DAY: true, // show the map in daylight at every hour; people still sleep at night
@@ -297,7 +303,8 @@ export const CONFIG = {
   CONCEPTION_PER_DAY: 0.07, // chance per game day (half a month) for a cycling woman with her partner; fecundability is about 0.2 a month
   TEEN_FECUNDITY: 0.5, // adolescent subfecundity: conception half as likely before 18
   FAT_FOR_FERTILITY: 17, // Frisch: about 17% body fat for menarche, ovulation fades below it
-  LEAN_TIMES_FERTILITY: 0.4, // conception multiplier while the band store holds under two days of food (stress and hunger lower fertility)
+  LEAN_TIMES_FERTILITY: 0.4, // conception multiplier while the band store holds less than LEAN_STORE_DAYS of food (stress and hunger lower fertility)
+  LEAN_STORE_DAYS: 6, // a winter's food: below it a band has fewer children, so it does not outgrow its lean season
   AMENORRHEA_FACTOR: 0.05, // nursing suppresses ovulation: forager birth spacing is about 3-4 years
   TWIN_CHANCE: 0.012, // about 1.2% of births are twins
   IDENTICAL_TWIN_SHARE: 0.3, // about a third of twins are identical
@@ -336,7 +343,8 @@ export const CONFIG = {
   FISH_KCAL_PER_HOUR: 1500, // forager fishing returns are about 500-2000 kcal an hour
   POISON_CHANCE: 0.02, // chance per trip an unskilled forager eats a poison plant where they grow
   STORE_TARGET_DAYS: 3, // a band forages hard until its store holds this many days of food
-  AUTUMN_STORE_MUL: 3, // in autumn bands lay up three times as much for the winter (nuts, dried berries, roots)
+  BAND_KCAL_PER_HEAD_DAY: 2500, // what a band eats per member and game day, children and adults together (measured: about 2,500)
+  AUTUMN_STORE_MUL: 5, // in autumn bands lay up five times as much for the winter (nuts, dried berries, roots): a winter is six days
   WINTER_SPOIL_MUL: 0.4, // food keeps better in the cold
   YOUNG_LEARNING: 1.5, // children and teens learn skills 50% faster
   SKILL_XP_RATE: 0.08, // skill points per hour of practice at level 0 (a year of daily foraging gives about level 4)
@@ -350,7 +358,7 @@ export const CONFIG = {
   BAND_START_STORE: 30000, // a new band carries a few days of food
   FIRE_FUEL_START: 4, // days of firewood a new camp starts with
   FIRE_FUEL_TARGET: 4, // a band keeps about this many days of firewood
-  STORE_SPOIL_PER_DAY: 0.05, // share of the food store lost per game day (15 real days) to spoilage
+  STORE_SPOIL_PER_DAY: 0.02, // share of the food store lost per game day (15 real days) to spoilage: dried, smoked and buried food keeps
   SHELTER_WORK: 20, // work hours per shelter level (windbreaks, then huts)
   MIGRATE_FOOD_PER_PERSON: 300, // food around camp per person under which the band counts a poor day
   MIGRATE_STORE_KCAL: 1500, // a store under this many kcal per member also counts a poor day (the land is not feeding them)
@@ -362,8 +370,19 @@ export const CONFIG = {
   TOWN_SPLIT_SIZE: 160, // a settled town sends colonists only once it is crowded
   TOWN_BUILDERS_PER_SITE: 12, // one more building site at once per this many people
   TOWN_PEOPLE_PER_FIELD: 4, // the planner keeps one 3x3 field per this many people
-  TOWN_PLACE_TRIES: 40, // candidate spots the planner samples for a new building
-  TOWN_MAX_SPREAD: 20, // extra tiles the building ring widens by when the planner finds no room
+  TOWN_LAYOUT: 'organic', // 'organic': houses cluster around the plaza with winding roads (WorldBox); 'grid': straight streets and blocks
+  TOWN_BLOCK: 8, // with the grid layout, streets run every this many tiles (7-tile blocks between them, the plaza in the middle one)
+  TOWN_BLOCKS_MAX: 9, // a town grows at most this many blocks out from its plaza
+  TOWN_HOME_MIX: 0.35, // share of new homes built in the style before the newest, so streets stay varied
+  TOWN_SPLIT_PER_ERA: 100, // ...and this many more people for each era it has reached (cities grow big before they send colonists)
+  TOWN_SKIP_DAYS: 48, // a mine or dock with no rock or shore close by is tried again after this many days
+  METROPOLIS_PEOPLE: 600, // people a town needs, in the industrial era or later, to be a metropolis
+  KNOW_PER_PERSON_DAY: 1, // knowledge points each townsperson adds per game day (schools, libraries, universities add more)
+  ERA_KNOW: [6000, 18000, 40000, 80000, 150000, 260000, 420000, 650000], // knowledge a town needs to enter bronze, iron, classical, medieval, renaissance, industrial, modern and contemporary
+  ERA_FARM_MUL: 0.35, // each era adds this share to field harvests (plough, crop rotation, machines, fertiliser)
+  ERA_BUILD_MUL: 0.15, // each era adds this share to building speed (tools, cranes, machines)
+  MILL_BONUS: 0.15, // each windmill (two at most) adds this share to every harvest
+  DOCK_KCAL_DAY: 20000, // fish a dock lands per game day (feeds about eight people)
   TOWN_PATH_CAP: 3000, // node cap of the dry-land path check from the plaza to a new building
   FIELD_KCAL: 200000, // kcal a fully grown 3x3 field gives at harvest (about 4 people for a year)
   CROP_GROW_DAYS: 10, // good growing days a crop needs to ripen fully (spring and summer have 12)
@@ -372,6 +391,18 @@ export const CONFIG = {
   GRANARY_SPOIL_MUL: 0.3, // a granary keeps the store: spoilage times this
   RUIN_DAYS: 240, // buildings of a vanished band decay to nothing in about 10 years
   FARM_SCORE: 45, // sowing and harvest cannot wait: they beat foraging
+  CHOP_HOURS: 2, // hours of one woodcutting shift
+  CHOP_WORK: 3, // axe hours (more with a tool and skill) to fell a grown tree
+  CHOP_MIN_AGE: 4, // trees younger than this many years are left to grow
+  TREE_WOOD: 30, // timber from one grown tree
+  WOOD_PER_PERSON: 25, // a town keeps about this much timber per person (more and nobody goes out to chop)
+  STONE_PER_PERSON: 20, // ...and this much stone
+  ORE_PER_PERSON: 6, // ...and this much metal ore and gems (then the mines rest, so deposits last)
+  MINE_RADIUS: 22, // tiles around the plaza a town mines
+  MINE_HOURS: 3, // hours of one mining shift
+  MINE_UNITS_PER_HOUR: 2, // units of a deposit one miner takes out per hour
+  BUILD_MATERIAL_PER_HOUR: 0.6, // timber (wooden buildings and early eras) or stone used per builder hour
+  NO_MATERIAL_SPEED: 0.5, // builders without the material work this fast (they make do)
   BUILD_HOURS: 3, // hours of one building or farming shift
   BAND_SPLIT_SIZE: 35, // forager bands are about 25-50 people; past 35 one splits so camps spread over the land
   BAND_MIN_SPLIT: 8, // the smallest group that leaves to found a band
@@ -489,7 +520,7 @@ export const CONFIG = {
   FISH_CELL_KCAL: 400000, // kcal a full fish stock area yields before it is empty
   FISH_REGROWTH: 0.08, // logistic regrowth of fish stocks per day
   RAT_STORE_PER_PERSON: 3000, // rats find camps whose store holds more than this per person
-  PEST_MAX_PER_CAMP: 40, // rats stop breeding once this many live around one camp (fewer when the store is small)
+  RAT_STORE_PER_RAT: 10000, // camp rats breed only while the store holds this much food for each rat already there
   RAT_ARRIVAL_CHANCE: 0.05, // daily chance that rats move into such a camp
   SEED_GRAZER_SHARE: 0.12, // share of the plant growth on its land that the groups of one grazing species placed at world creation eat
   SEED_PREDATOR_SHARE: 0.012, // the same for hunters (prey turn plants into meat with about a tenth efficiency)

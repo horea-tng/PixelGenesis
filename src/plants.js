@@ -61,6 +61,7 @@ function updateTilePlants(w, i, temp) {
   if (t.soilWater[i] < CONFIG.DROUGHT_SOIL) v -= CONFIG.DROUGHT_DIEOFF;
   t.vegDensity[i] = Math.max(0, Math.min(100, Math.round(v + (rnd(1) - 0.5)))); // rounding noise keeps slow growth moving
   // ---- trees: sprout from nearby seed trees, age once a year, fall when old ----
+  const look = (a) => (!a ? 0 : a < 3 ? 1 : a < CONFIG.TREE_MATURE_YEARS ? 2 : 3), was = look(t.treeAge[i]); // the drawn stage (render.js floraAt)
   if (bio.trees > 0) {
     if (t.treeAge[i] === 0) {
       // burned ground keeps a seed bank and live roots, so a burned forest resprouts everywhere
@@ -71,6 +72,7 @@ function updateTilePlants(w, i, temp) {
       if (t.treeAge[i] > CONFIG.TREE_LIFESPAN_YEARS && rnd(3) < 0.1) t.treeAge[i] = 1; // the old trees fall, saplings follow
     }
   } else t.treeAge[i] = 0;
+  if (look(t.treeAge[i]) !== was) touch(w, i); // redraw the map when a tree sprouts, grows a stage or falls (else the tree drawn over passers-by would not match it)
   // new growth hides the ash; in forests the ash (and its seed bank) stays until saplings take root
   if (t.decals[i] & DECAL_ASH && t.vegDensity[i] > CONFIG.ASH_COVERED_VEG && (!bio.trees || t.treeAge[i] > 0)) t.decals[i] &= ~DECAL_ASH;
   // ---- soil: fertility returns slowly toward what the biome and water give ----

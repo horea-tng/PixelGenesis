@@ -6,6 +6,7 @@ import { renderAnimal, renderPhylogeny } from './inspector_animal.js';
 import { renderPerson } from './inspector_person.js';
 import { TABS } from './tabs.js';
 import { animalSprite } from './sprite_art.js';
+import { BUILDINGS } from './town.js';
 
 // A creature button shows the animal's own sprite (sprite_art.js), like WorldBox.
 const creatureIcon = (k) => {
@@ -209,6 +210,8 @@ export class UI {
     const [n, d] = name ? [name, desc] : this.activeTip || [null, ''];
     $('powerTip').classList.toggle('hidden', !n);
     $('tipName').textContent = n || ''; $('tipDesc').textContent = d || '';
+    clearTimeout(this.tipTimer); // the picked power's tip shows for a moment, then gets out of the way of the map
+    if (n && !name) this.tipTimer = setTimeout(() => $('powerTip').classList.add('hidden'), CONFIG.POWER_TIP_MS);
   }
 
   markBrush() {
@@ -241,7 +244,7 @@ export class UI {
       let dead = 0; if (w.byId) for (const p of w.byId.values()) if (!p.alive) dead++;
       for (const v of w.adeaths?.values() || []) dead += v;
       $('statDeaths').textContent = dead.toLocaleString(getLanguage());
-      $('statHouses').textContent = (w.state.buildings || []).filter((b) => b.built && (b.type === 'hut' || b.type === 'house')).length.toLocaleString(getLanguage());
+      $('statHouses').textContent = (w.state.buildings || []).filter((b) => b.built && BUILDINGS[b.type]?.home).length.toLocaleString(getLanguage());
     }
     const age = g.world.state.age;
     if (age) {

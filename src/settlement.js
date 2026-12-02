@@ -9,7 +9,7 @@ import { placeName, cultureOf } from './culture.js';
 import { alive, ageOf, addLog } from './entities.js';
 import { addMoodlet } from './mind.js';
 import { skill } from './skills.js';
-import { townDay, hasGranary } from './town.js';
+import { townDay, hasGranary, townSplitSize } from './town.js';
 import { nightTemp } from './climate.js';
 
 const FORAGE_BY_PLANT = PLANTS.map((p) => FORAGE[p.id] || [0, 0, 0, 0]);
@@ -110,7 +110,7 @@ export function findWaterNear(w, x, y, maxR) {
 
 // A camp spot: walkable land near fresh water with the most food around (section 12: settlements
 // start by water). Samples candidates in a radius.
-export function chooseCamp(w, x, y, radius, rng) {
+export function chooseCamp(w, x, y, radius, rng, self = null) {
   const s = w.size, season = dateOf(w.tick).season;
   let best = null, bestScore = -1;
   for (let k = 0; k < CONFIG.CAMP_CANDIDATES; k++) {
@@ -122,8 +122,11 @@ export function chooseCamp(w, x, y, radius, rng) {
     if (nightTemp(w, i, w.tick) < CONFIG.COMFORT_LOW_C - CONFIG.CLOTHES_C - CONFIG.FIRE_WARMTH) continue;
     const water = findWaterNear(w, cx, cy, CONFIG.CAMP_WATER_MAX);
     if (!water) continue;
-    const score = foodAround(w, cx, cy, CONFIG.FORAGE_RADIUS, season) + foodAround(w, cx, cy, CONFIG.FORAGE_RADIUS, (season + 1) % 4) * 0.5
-      - Math.hypot(cx - x, cy - y) * 2 - Math.max(0, -w.tiles.temperature[i]) * 20;
+    const food = foodAround(w, cx, cy, CONFIG.FORAGE_RADIUS, season) + foodAround(w, cx, cy, CONFIG.FORAGE_RADIUS, (season + 1) % 4) * 0.5;
+    // land another band already forages feeds fewer: camps spread out instead of crowding the best spot
+    let crowd = 0;
+    for (const b of w.state.bands || []) { if (b === self) continue; const d = Math.hypot(b.campX - cx, b.campY - cy); if (d < CONFIG.FORAGE_RADIUS * 2) crowd += 1 - d / (CONFIG.FORAGE_RADIUS * 2); }
+    const score = food / (1 + crowd) - Math.hypot(cx - x, cy - y) * 2 - Math.max(0, -w.tiles.temperature[i]) * 20;
     if (score > bestScore) { bestScore = score; best = [cx, cy]; }
   }
   return best;
@@ -162,10 +165,10 @@ export function bandDay(w, band, rng, bus) {
   if (perHead < CONFIG.MIGRATE_FOOD_PER_PERSON || hungry) band.poorDays++; else band.poorDays = Math.max(0, band.poorDays - 1);
   const noWater = !band.water || !drinkable(w, band.water[1] * w.size + band.water[0]) && !findWaterNear(w, band.campX, band.campY, CONFIG.WATER_SEARCH_RADIUS);
   if (!band.settled && (band.poorDays >= CONFIG.MIGRATE_POOR_DAYS || noWater) && w.tick - band.lastMove > CONFIG.MIGRATE_MIN_DAYS * TICKS_PER_DAY) {
-    const spot = chooseCamp(w, band.campX, band.campY, CONFIG.MIGRATE_RADIUS, rng);
+    const spot = chooseCamp(w, band.campX, band.campY, CONFIG.MIGRATE_RADIUS, rng, band);
     if (spot && foodAround(w, spot[0], spot[1], CONFIG.FORAGE_RADIUS, season) > food * (hungry ? 1.05 : 1.2)) moveCamp(w, band, spot, bus);
   }
-  if (members.length > (band.settled ? CONFIG.TOWN_SPLIT_SIZE : CONFIG.BAND_SPLIT_SIZE)) splitBand(w, band, members, rng, bus);
+  if (members.length > (band.settled ? townSplitSize(band) : CONFIG.BAND_SPLIT_SIZE)) splitBand(w, band, members, rng, bus);
   band.wantsStranger = rng.chance(CONFIG.STRANGER_CHANCE) && members.length < CONFIG.BAND_SPLIT_SIZE;
   townDay(w, band, members, rng, bus);
 }

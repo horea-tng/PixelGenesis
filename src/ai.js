@@ -4,7 +4,7 @@
 // the people systems with the simulation (movement every tick, thinking every few ticks, body and
 // mind every game hour, family, bands and social life every game day).
 import { CONFIG } from './config.js';
-import { ITEMS, BIOMES } from './data.js';
+import { ITEMS, BIOMES, MINERALS } from './data.js';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, WATER, dateOf, touch } from './world.js';
 import { ensurePeople, alive, ageOf, near, rebuildGrid, tileOf, createPerson, addLog, serializePeople, deserializePeople, relOf } from './entities.js';
 import { bodyHour, bodyDay, eat, drink, tdee, fatPct, healthOf, injure } from './body.js';
@@ -176,7 +176,7 @@ function choose(w, p, rng, band) {
   const b = p.body, m = p.mind, age = p.age, child = age < 13, opts = [];
   const camp = band ? [band.campX, band.campY] : [p.x | 0, p.y | 0];
   const atCampDist = dist(p.x, p.y, camp[0], camp[1]);
-  const storeDays = band ? band.store / Math.max(1, band.members.length * 1800) : 0;
+  const storeDays = band ? band.store / Math.max(1, band.members.length * CONFIG.BAND_KCAL_PER_HEAD_DAY) : 0;
   const jobBonus = (job) => (p.job === job ? 1.4 : 1);
   const workMul = (p.traits.includes('lazy') ? 0.8 : p.traits.includes('diligent') ? 1.2 : 1) * (p.traits.includes('workaholic') ? 1.15 : 1);
   const night = sleepy(w, p);
@@ -197,6 +197,12 @@ function choose(w, p, rng, band) {
     }
     if (band && !child) {
       opts.push(['firewood', band.fuel < CONFIG.FIRE_FUEL_TARGET ? (14 + (CONFIG.FIRE_FUEL_TARGET - band.fuel) * 3) * jobBonus('woodcutter') * workMul : 0]);
+      if (band.settled) { // a town fells trees for timber and mines its deposits for stone and ore
+        const n = band.members.length, woodNeed = Math.max(0, 1 - (band.wood || 0) / (CONFIG.WOOD_PER_PERSON * n)), stoneNeed = Math.max(0, 1 - (band.stone || 0) / (CONFIG.STONE_PER_PERSON * n));
+        opts.push(['chop', woodNeed > 0 ? (3 + 9 * woodNeed) * jobBonus('woodcutter') * workMul * (p.job === 'woodcutter' ? 1.6 : 1) : p.job === 'woodcutter' && (band.wood || 0) < 3 * CONFIG.WOOD_PER_PERSON * n ? 8 * workMul : 0]); // the town's woodcutters keep at it
+        const ores = Object.values(band.ores || {}).reduce((a, b) => a + b, 0), oreNeed = Math.max(0, 1 - ores / (CONFIG.ORE_PER_PERSON * n));
+        if ((band.stage || 0) >= 1 && (stoneNeed > 0 ? depositsNear(w, band).length : oreNeed > 0 && depositsNear(w, band, true).length)) opts.push(['mine', (2 + 8 * Math.max(stoneNeed, oreNeed * 0.6)) * jobBonus('miner') * workMul * (p.job === 'miner' ? 1.6 : 1)]);
+      }
       opts.push(['build_shelter', !band.settled && band.shelter < 2 && (season === 3 || season === 0 || p.job === 'builder') ? 9 * jobBonus('builder') * workMul : 0]);
       const site = siteFor(w, band, p);
       if (site) opts.push(['build', (site.built ? CONFIG.FARM_SCORE : 13) * jobBonus(site.built ? 'farmer' : 'builder') * workMul]);
@@ -277,6 +283,27 @@ function start(w, p, id, rng, band, camp) {
         if (walkable(w, i) && (w.tiles.treeAge[i] > 0 || w.tiles.vegDensity[i] > 50) && w.tiles.vegSpecies[i] !== 255) return T(x, y, 2);
       }
       return T(...walkSpot(campSpot()), 2, { scrub: true });
+    }
+    case 'chop': { // first a tree someone already started on, else a grown tree near town, the nearer the better
+      let best = null, bestD = Infinity;
+      for (const k in w.state.chops || {}) {
+        const i = +k, x = i % w.size, y = (i / w.size) | 0, d = dist(x, y, camp[0], camp[1]);
+        if (w.tiles.treeAge[i] && d < R * 1.6 && d < bestD) { bestD = d; best = [x, y]; }
+      }
+      if (best) return T(best[0], best[1], CONFIG.CHOP_HOURS);
+      for (let k = 0; k < 40; k++) {
+        const x = Math.round(camp[0] + rng.range(-R * 1.4, R * 1.4)), y = Math.round(camp[1] + rng.range(-R * 1.4, R * 1.4));
+        if (x < 0 || y < 0 || x >= w.size || y >= w.size) continue;
+        const i = y * w.size + x, d = dist(x, y, camp[0], camp[1]);
+        if (w.tiles.treeAge[i] >= CONFIG.CHOP_MIN_AGE && walkable(w, i) && d < bestD) { bestD = d; best = [x, y]; }
+      }
+      return best ? T(best[0], best[1], CONFIG.CHOP_HOURS) : null;
+    }
+    case 'mine': {
+      const list = depositsNear(w, band, (band.stone || 0) >= CONFIG.STONE_PER_PERSON * band.members.length); // enough stone: only ore and gems
+      if (!list.length) return null;
+      const i = list[rng.int(0, Math.min(5, list.length - 1))];
+      return T(i % w.size, (i / w.size) | 0, CONFIG.MINE_HOURS);
     }
     case 'socialize': {
       const date = p.ai.date && alive(w, p.ai.date);
@@ -422,6 +449,21 @@ function onArrive(w, p, t, o, rng, band) {
   if (t.id === 'drink') drink(p);
 }
 
+// Deposits a town can reach: the nearest few dozen within MINE_RADIUS of the plaza, kept for a day.
+const PLAIN = new Set(['stone', 'clay', 'salt']);
+function depositsNear(w, band, oresOnly = false) {
+  const key = oresOnly ? '_ores' : '_deps';
+  if (band[key] && band[key].day === Math.floor(w.tick / TICKS_PER_DAY)) return band[key].list;
+  const s = w.size, R = CONFIG.MINE_RADIUS, list = [];
+  for (let y = Math.max(0, band.campY - R); y <= Math.min(s - 1, band.campY + R); y++) for (let x = Math.max(0, band.campX - R); x <= Math.min(s - 1, band.campX + R); x++) {
+    const i = y * s + x;
+    if (w.tiles.resource[i] && w.tiles.resourceAmount[i] > 0 && walkable(w, i) && !(oresOnly && PLAIN.has(MINERALS[w.tiles.resource[i] - 1].id))) list.push([dist(x, y, band.campX, band.campY), i]);
+  }
+  list.sort((a, b) => a[0] - b[0]);
+  band[key] = { day: Math.floor(w.tick / TICKS_PER_DAY), list: list.slice(0, 30).map(([, i]) => i) };
+  return band[key].list;
+}
+
 function finish(w, p, t, rng, band) {
   const season = dateOf(w.tick).season, m = p.mind, i = tileOf(w, p);
   const tool = p.inventory.tools.find((x) => x.id === 'stone_tool');
@@ -429,7 +471,7 @@ function finish(w, p, t, rng, band) {
   const wear = () => { if (tool && --tool.dur <= 0) p.inventory.tools.splice(p.inventory.tools.indexOf(tool), 1); };
   const ageMul = p.age < 13 ? 0.4 : p.age < 16 ? 0.75 : p.age > 65 ? 0.6 : 1;
   const weak = p.body.ill.some((d) => d.phase === 'ill') ? 0.6 : 1;
-  m.needs.purpose = Math.min(100, m.needs.purpose + (['forage', 'fish', 'firewood', 'build_shelter', 'toolmaking', 'make_art', 'care_sick', 'teach'].includes(t.id) ? 25 : 0));
+  m.needs.purpose = Math.min(100, m.needs.purpose + (['forage', 'fish', 'firewood', 'chop', 'mine', 'build_shelter', 'toolmaking', 'make_art', 'care_sick', 'teach'].includes(t.id) ? 25 : 0));
   meetPersonal(p, t.id);
   switch (t.id) {
     case 'eat': {
@@ -461,6 +503,33 @@ function finish(w, p, t, rng, band) {
       return;
     }
     case 'firewood': if (band) band.fuel += (t.scrub ? 0.5 : 1.5) * (tool ? ITEMS[0].wood : 1) * ageMul; gainXp(p, 'woodcutting', 1); wear(); if (!t.scrub && w.tiles.vegDensity[i] > 5) { w.tiles.vegDensity[i] -= 3; touch(w, i); } t.phase = 'back'; return;
+    case 'chop': { // axe blows add up; a tree falls after CHOP_WORK hours and gives timber and firewood
+      if (!band || !w.tiles.treeAge[i]) break;
+      const chops = (w.state.chops ||= {});
+      chops[i] = (chops[i] || 0) + t.hours * (tool ? 1.5 : 1) * (0.6 + skill(p, 'woodcutting') / 25) * ageMul * weak;
+      gainXp(p, 'woodcutting', t.hours); wear();
+      if (chops[i] >= CONFIG.CHOP_WORK) {
+        delete chops[i];
+        const age = w.tiles.treeAge[i];
+        w.tiles.treeAge[i] = 0; w.tiles.vegDensity[i] = Math.min(w.tiles.vegDensity[i], 20); touch(w, i);
+        band.wood = (band.wood || 0) + CONFIG.TREE_WOOD * Math.min(1, age / CONFIG.TREE_MATURE_YEARS); band.fuel += 1;
+        (w.state.felled ||= []).push({ x: i % w.size, y: (i / w.size) | 0, tick: w.tick }); // a falling tree, drawn for a moment
+        if (w.state.felled.length > 40) w.state.felled.shift();
+      }
+      break;
+    }
+    case 'mine': { // stone and ore out of the deposit; an empty deposit is gone from the map
+      const r = w.tiles.resource[i];
+      if (!band || !r) break;
+      const take = Math.min(w.tiles.resourceAmount[i], Math.ceil(CONFIG.MINE_UNITS_PER_HOUR * t.hours * (tool ? 1.5 : 1) * (0.6 + skill(p, 'mining') / 25) * ageMul * weak));
+      w.tiles.resourceAmount[i] -= take;
+      if (w.tiles.resourceAmount[i] <= 0) { w.tiles.resource[i] = 0; w.tiles.resourceAmount[i] = 0; touch(w, i); band._deps = band._ores = null; }
+      const id = MINERALS[r - 1].id;
+      if (id === 'stone' || id === 'clay' || id === 'salt') band.stone = (band.stone || 0) + take;
+      else { band.ores ||= {}; band.ores[id] = (band.ores[id] || 0) + take; }
+      gainXp(p, 'mining', t.hours); wear();
+      break;
+    }
     case 'build': {
       const site = band && (band.settled ? w.state.buildings.find((b) => b.id === t.site) : null);
       if (site) { const kind = workSite(w, band, site, p, t.hours * ageMul * weak, skill(p, site.built ? 'farming' : 'construction')); if (kind) gainXp(p, kind === 'farming' ? 'farming' : 'construction', t.hours); }

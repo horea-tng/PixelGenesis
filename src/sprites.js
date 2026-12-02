@@ -2,6 +2,7 @@
 // (legs, clothes, skin, hair, beard) coloured by genes and culture and scaled by body height, with a
 // walking bob, a sleeping pose and emote and speech icons. At low zoom people become dots.
 import { CONFIG } from './config.js';
+import { TICKS_PER_DAY } from './world.js';
 import { cultureOf } from './culture.js';
 import { drawBuildings, drawNameplates } from './sprites_town.js';
 import { personSprite, blit } from './sprite_art.js';
@@ -28,16 +29,17 @@ function palette(w, p) {
 }
 
 export function drawPeople(ctx, w, camera, now, tx0, ty0, tx1, ty1, selectedId) {
-  drawBuildings(ctx, w, camera, tx0, ty0, tx1, ty1); // ruins stay after the people are gone
+  drawBuildings(ctx, w, camera, tx0, ty0, tx1, ty1, now); // ruins stay after the people are gone
   if (!w.people || !w.people.length) return;
   const scale = camera.scale(), px = scale / CONFIG.TILE_PX;
-  for (const b of w.state.bands) drawCamp(ctx, camera, b, now, px, scale);
+  for (const b of w.state.bands) if (!b.settled) drawCamp(ctx, camera, b, now, px, scale); // a town's fire is its bonfire building
   if (scale >= CONFIG.GRAVE_MIN_SCALE) for (const g of w.state.graves) {
     if (g.x < tx0 - 1 || g.x > tx1 + 1 || g.y < ty0 - 1 || g.y > ty1 + 1) continue;
     const [sx, sy] = camera.tileToScreen(g.x + 0.3, g.y + 0.2);
     ctx.fillStyle = '#7d7468'; ctx.fillRect(Math.floor(sx), Math.floor(sy), Math.ceil(px * 3), Math.ceil(px * 4));
     ctx.fillStyle = '#5c544a'; ctx.fillRect(Math.floor(sx + px), Math.floor(sy + px), Math.ceil(px), Math.ceil(px * 2));
   }
+  if (scale >= CONFIG.PERSON_DOT_SCALE) drawFelled(ctx, w, camera, px, tx0, ty0, tx1, ty1);
   for (const p of w.people) {
     if (p.x < tx0 - 1 || p.x > tx1 + 1 || p.y < ty0 - 1 || p.y > ty1 + 1) continue;
     if (p.ai.carriedBy) continue; // drawn in the carrier's arms
@@ -66,6 +68,37 @@ function drawPerson(ctx, w, p, sx, sy, px, now) {
   const pal = palette(w, p), k = px * 0.72 * Math.max(0.45, Math.min(1.12, p.body.height / 170));
   const moving = p.ai.path && p.ai.path.length, frame = moving && Math.floor(now / 150 + p.id) % 2 ? 1 : 0;
   blit(ctx, personSprite(p, pal, frame), sx, sy, k, p.dir < 0, p.body.asleep || p.health < CONFIG.DOWNED_HEALTH);
+  const t = p.ai.task;
+  if (t && t.phase === 'work' && TOOLS[t.id] && !p.body.asleep) drawTool(ctx, w, p, t, sx, sy, k, now);
+}
+
+// Work you can see: an axe at a tree, a pick at a deposit, a hammer on a building site, each swung
+// up and down, with chips flying off.
+const TOOLS = { chop: 'axe', firewood: 'axe', mine: 'pick', build: 'hammer', build_shelter: 'hammer' };
+function drawTool(ctx, w, p, t, sx, sy, k, now) {
+  const up = Math.floor(now / 220 + p.id) % 2 === 0, d = p.dir < 0 ? -1 : 1, kind = TOOLS[t.id];
+  const R = (x, y, ww, hh, c) => { ctx.fillStyle = c; ctx.fillRect(Math.floor(sx + (d > 0 ? x : -x - ww) * k), Math.floor(sy + y * k), Math.ceil(ww * k), Math.ceil(hh * k)); };
+  if (kind === 'hammer' && w.state.buildings?.find((b) => b.id === t.site)?.built) return; // farming, not building
+  if (up) { R(2, -12, 1, 5, '#6a4224'); kind === 'axe' ? (R(3, -13, 2, 2, '#c8ccd2'), R(3, -11, 1, 1, '#8a9098')) : kind === 'pick' ? R(1, -13, 4, 1, '#9aa0a8') : R(2, -14, 2, 2, '#8a9098'); }
+  else { R(3, -6, 4, 1, '#6a4224'); kind === 'axe' ? (R(6, -8, 2, 3, '#c8ccd2')) : kind === 'pick' ? R(6, -8, 1, 4, '#9aa0a8') : R(6, -7, 2, 2, '#8a9098'); }
+  if (!up) { // chips
+    const c = kind === 'axe' ? '#c8964a' : kind === 'pick' ? '#a8a49c' : '#c8b088', f = (now / 220 + p.id) % 1;
+    R(8 + f * 3, -6 - f * 4, 1, 1, c); R(7 + f * 2, -4 - f * 6, 1, 1, c);
+  }
+}
+
+// A felled tree lies on the ground for a few hours, then a stump stays a couple of days.
+function drawFelled(ctx, w, camera, px, tx0, ty0, tx1, ty1) {
+  const H = TICKS_PER_DAY / 24;
+  for (const f of w.state.felled || []) {
+    if (f.x < tx0 - 2 || f.x > tx1 + 2 || f.y < ty0 - 2 || f.y > ty1 + 2) continue;
+    const age = w.tick - f.tick;
+    if (age > TICKS_PER_DAY * 2) continue;
+    const [sx, sy] = camera.tileToScreen(f.x, f.y);
+    const R = (x, y, ww, hh, c) => { ctx.fillStyle = c; ctx.fillRect(Math.floor(sx + x * px), Math.floor(sy + y * px), Math.ceil(ww * px), Math.ceil(hh * px)); };
+    R(2, 4, 4, 3, '#6a4224'); R(2, 4, 4, 1, '#d8b47a'); R(3, 5, 2, 1, '#b8945c'); // the stump
+    if (age < H * 4) { R(6, 5, 9, 2, '#7a4e2a'); R(6, 5, 9, 1, '#9a6a3a'); R(14, 2, 6, 6, '#2c7a2c'); R(15, 3, 4, 3, '#4caa3c'); R(16, 3, 2, 1, '#86d462'); } // the trunk and crown
+  }
 }
 
 function drawCamp(ctx, camera, b, now, px, scale) {

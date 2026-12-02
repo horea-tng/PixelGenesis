@@ -205,7 +205,7 @@ export const SKILLS = ['foraging', 'farming', 'animal_handling', 'hunting', 'fis
 export const JOBS = [
   { id: 'gatherer', skill: 'foraging', needs: null }, { id: 'fisher', skill: 'fishing', needs: null },
   { id: 'hunter', skill: 'hunting', needs: 'animals' }, // prey arrives in phase 3
-  { id: 'woodcutter', skill: 'woodcutting', needs: null }, { id: 'builder', skill: 'construction', needs: null },
+  { id: 'woodcutter', skill: 'woodcutting', needs: null }, { id: 'miner', skill: 'mining', needs: null }, { id: 'builder', skill: 'construction', needs: null },
   { id: 'toolmaker', skill: 'carpentry', needs: 'stone_tools' }, { id: 'healer', skill: 'medicine', needs: null },
   { id: 'leader', skill: 'leadership', needs: null },
 ];

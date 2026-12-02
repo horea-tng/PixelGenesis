@@ -33,6 +33,9 @@ export function assignJobs(w, band, members) {
   if (adults.length >= 6) take('healer', (p) => skill(p, 'medicine') + (p.traits.includes('kind') ? 3 : 0));
   if (adults.length >= 8) take('toolmaker', (p) => skill(p, 'carpentry'));
   if (adults.length >= 10 && band.shelter < 2) take('builder', (p) => skill(p, 'construction'));
+  if (band.settled && adults.length >= 6) take('woodcutter', (p) => skill(p, 'woodcutting')); // towns need timber and stone
+  if (band.settled && adults.length >= 16) take('woodcutter', (p) => skill(p, 'woodcutting'));
+  if (band.settled && adults.length >= 8 && (band.stage || 0) >= 1) take('miner', (p) => skill(p, 'mining'));
   for (const p of adults) {
     if (p.job) continue;
     const fish = skill(p, 'fishing') + (band.nearWater ? 2 : -10), gather = skill(p, 'foraging') + 1, hunt = skill(p, 'hunting') + ((band.game || 0) > 10 ? 1.5 : -10);
