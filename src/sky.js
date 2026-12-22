@@ -60,6 +60,7 @@ export class Sky {
     const c = w.state.climate, hours = (w.tick % CONFIG.WEATHER_EVERY_TICKS) / TICKS_PER_HOUR; // smooth drift between weather steps
     const dx = Math.cos(c.windDir) * c.windSpeed * hours, dy = Math.sin(c.windDir) * c.windSpeed * hours;
     const clouds = w.state.clouds.filter((cl) => inView(cl.x + dx, cl.y + dy, cl.r + 2));
+    const thin = Math.max(0.3, Math.min(1, 1 - (scale - 14) / 26)); // close up clouds thin out, so you see the town under them
     for (const pass of ['shadow', 'body', 'precip']) {
       for (const cl of clouds) {
         const ct = TYPE[cl.type], x = cl.x + dx, y = cl.y + dy;
@@ -70,7 +71,7 @@ export class Sky {
         const sprite = this.sprite(cl, ct);
         const off = pass === 'shadow' ? CONFIG.CLOUD_SHADOW_TILES : 0;
         const [sx, sy] = camera.tileToScreen(x - cl.r - 1 + off, y - cl.r - 1 + off);
-        ctx.globalAlpha = (pass === 'shadow' ? 0.22 : cl.type === 'fog' ? 0.5 : 0.82) * fade;
+        ctx.globalAlpha = (pass === 'shadow' ? 0.22 : cl.type === 'fog' ? 0.5 : 0.82) * fade * thin;
         ctx.drawImage(pass === 'shadow' ? sprite.shadow : sprite.body, Math.floor(sx), Math.floor(sy), Math.ceil((cl.r * 2 + 3) * scale), Math.ceil((cl.r * 2 + 3) * scale));
         ctx.globalAlpha = 1;
       }

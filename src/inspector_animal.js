@@ -9,6 +9,37 @@ import { dateOf } from './world.js';
 import { alive } from './entities.js';
 import { animal, kgOf, ageYears, comfort, isAdult, LOC } from './animals.js';
 import { fullName } from './inspector_person.js';
+import { animalSprite } from './sprite_art.js';
+
+// Small pixel icons for the stat boxes (original art, WorldBox-style: one icon and one number per box)
+const PIX = {
+  heart: ['.rr.rr.', 'rRRrRRr', 'rRRRRRr', '.rRRRr.', '..rRr..', '...r...'],
+  drop: ['...b...', '..bBb..', '.bBBBb.', '.bBWBb.', '.bBBBb.', '..bbb..'],
+  weight: ['..ooo..', '..o.o..', '.OOOOO.', 'OOOOOOO', 'OOOOOOO', '.OOOOO.'],
+  age: ['GGGGGGG', '.GyyyG.', '..GyG..', '..GyG..', '.GyyyG.', 'GGGGGGG'],
+  group: ['.w...w.', 'www.www', '.w...w.', '...w...', '..www..', '...w...'],
+  kill: ['R.....R', '.R...R.', '..R.R..', '...R...', '..R.R..', '.R...R.'],
+  temp: ['...w...', '..wRw..', '..wRw..', '..wRw..', '.wRRRw.', '..www..'],
+};
+const PIXC = { r: '#7a1410', R: '#ef4a3c', b: '#1d4f8a', B: '#4aa8f0', W: '#e8f6ff', o: '#5b4a2a', O: '#c9a25c', G: '#8a6a3a', y: '#f0d070', w: '#e8e2d0' };
+const pixCache = new Map();
+function pix(id) {
+  if (pixCache.has(id)) return pixCache.get(id);
+  const rows = PIX[id], c = document.createElement('canvas'); c.width = rows[0].length; c.height = rows.length;
+  const x = c.getContext('2d');
+  rows.forEach((r, y) => [...r].forEach((ch, i) => { if (PIXC[ch]) { x.fillStyle = PIXC[ch]; x.fillRect(i, y, 1, 1); } }));
+  const url = c.toDataURL(); pixCache.set(id, url); return url;
+}
+const icon = (id) => el('img', { className: 'ai-ico', src: pix(id), alt: '' });
+// The creature itself, large, in the portrait frame
+function portrait(w, a) {
+  const sp = SPECIES[a.sp], [b, d, l] = sp.look;
+  const cv = animalSprite(sp.id, { body: b, dark: d, light: l }, 0, { horns: sp.antlers ? a.sex === 'M' && isAdult(w, a) : !!sp.horns && isAdult(w, a), mane: sp.id === 'horse' || (a.sex === 'M' && sp.shape === 'cat' && isAdult(w, a)), lying: false });
+  const out = document.createElement('canvas'), k = Math.max(2, Math.floor(56 / Math.max(cv.width, cv.height)));
+  out.width = cv.width * k; out.height = cv.height * k; out.className = 'ai-sprite';
+  const x = out.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(cv, 0, 0, out.width, out.height);
+  return el('div', { className: 'ai-portrait' }, out);
+}
 
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k !== null && k !== undefined && k !== false)); return e; };
 const dl = (rows) => el('dl', {}, ...rows.filter(Boolean).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, typeof v === 'object' ? v : String(v))]));
@@ -44,17 +75,29 @@ export function renderAnimal(ui, body, id) {
     const groupN = w.agroupSize?.get(a.grp) || 1, leads = w.aleaders?.get(a.grp) === a.id && groupN > 1;
     const [lo, hi] = comfort(a);
     const daysLeft = a.preg ? Math.max(0, (a.preg.due - w.tick) / (CONFIG.TICKS_PER_SECOND * CONFIG.SECONDS_PER_DAY)) : 0;
-    content = dl([
-      [t('animal.state'), t(`astate.${a.st}`)],
-      [t('animal.weight'), t('unit.kg', { n: kgOf(w, a) < 10 ? kgOf(w, a).toFixed(1) : Math.round(kgOf(w, a)) })],
-      [t('animal.reserve'), bar(a.res * 100, '#7be07b')], [t('animal.thirst'), bar(a.thirst * 100, '#4a90d0')],
-      [t('animal.group'), groupN > 1 ? t('animal.groupOf', { n: groupN }) + (leads ? `, ${t('animal.leader')}` : '') : t('animal.alone')],
-      a.preg && [name('status', 'pregnant'), t('animal.pregnant', { n: a.preg.n, d: daysLeft.toFixed(1) })],
-      ownerLink && [t('animal.owner'), ownerLink],
-      sp.habituates && a.tame > 0.05 && [t('animal.tame'), bar(a.tame * 100, '#e0b040')],
-      [t('animal.comfort'), t('animal.comfortRange', { lo: Math.round(lo), hi: Math.round(hi) })],
-      !isAdult(w, a) && [name('stage', 'child'), ''],
-    ]);
+    const kg = kgOf(w, a);
+    // WorldBox layout: portrait and orange label lines, then bars, then a grid of icon + number boxes
+    const kv = (rows) => el('div', { className: 'ai-kv' }, ...rows.filter(Boolean).map(([k, v]) => el('div', {}, el('span', { textContent: k }), typeof v === 'object' ? v : el('b', { textContent: String(v) }))));
+    const meter = (ic, v, col, label) => el('div', { className: 'ai-meter' }, icon(ic), el('span', { className: 'ai-track' }, el('i', { style: `width:${Math.max(0, Math.min(100, v))}%;background:${col}` }), el('em', { textContent: label })));
+    const box = (ic, v, title) => el('div', { className: 'ai-box', title }, icon(ic), el('b', { textContent: String(v) }));
+    content = el('div', { className: 'ai-card' },
+      el('div', { className: 'ai-top' }, portrait(w, a), kv([
+        [t('animal.state'), t(`astate.${a.st}`)],
+        [t('animal.weight'), t('unit.kg', { n: kg < 10 ? kg.toFixed(1) : Math.round(kg) })],
+        a.preg && [name('status', 'pregnant'), t('animal.pregnant', { n: a.preg.n, d: daysLeft.toFixed(1) })],
+        ownerLink && [t('animal.owner'), ownerLink],
+        !isAdult(w, a) && [name('stage', 'child'), ''],
+      ])),
+      meter('heart', a.res * 100, '#5ec85a', `${Math.round(a.res * 100)}/100`),
+      meter('drop', a.thirst * 100, '#4aa8f0', `${Math.round(a.thirst * 100)}/100`),
+      sp.habituates && a.tame > 0.05 ? el('p', { className: 'ai-note' }, t('animal.tame'), ' ', bar(a.tame * 100, '#e0b040')) : null,
+      el('div', { className: 'ai-grid' },
+        box('weight', kg < 10 ? kg.toFixed(1) : Math.round(kg), t('animal.weight')),
+        box('age', Math.floor(yrs), t('animal.ageLabel')),
+        box('group', groupN + (leads ? '★' : ''), groupN > 1 ? t('animal.groupOf', { n: groupN }) + (leads ? `, ${t('animal.leader')}` : '') : t('animal.alone')),
+        box('kill', a.win || 0, t('animal.kills')),
+        box('temp', `${Math.round(lo)}..${Math.round(hi)}`, t('animal.comfort')),
+      ));
   } else {
     const K = ANIMAL_LOCI.length;
     content = el('div', { className: 'genome' },

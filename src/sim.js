@@ -13,6 +13,8 @@ import { floodSystem } from './water.js';
 import { eventsSystem } from './events.js';
 import { peopleSystems } from './ai.js';
 import { animalSystem } from './animals.js';
+import { kingdomSystems } from './kingdoms.js';
+import { townSystem } from './town.js';
 
 export class Sim {
   constructor(world, bus) {
@@ -73,7 +75,7 @@ export class Sim {
 export function createSim(world, bus) {
   for (let i = 0; i < world.n; i++) world.vis[i] = visualKey(world, i); // baked look as it is now
   const sim = new Sim(world, bus);
-  const systems = [calendarSystem(), climateSystem(), dailyTileSystem(), weatherSystem(), fireSystem(), lavaSystem(), floodSystem(), eventsSystem(), ...peopleSystems(), animalSystem()];
+  const systems = [calendarSystem(), climateSystem(), dailyTileSystem(), weatherSystem(), fireSystem(), lavaSystem(), floodSystem(), eventsSystem(), ...peopleSystems(), townSystem(), ...kingdomSystems(), animalSystem()];
   for (const system of systems) sim.add(system);
   return sim;
 }

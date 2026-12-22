@@ -4,6 +4,8 @@
 
 import { PEOPLE_STRINGS, PEOPLE_NAMES } from './i18n_people.js';
 import { TOWN_STRINGS } from './i18n_town.js';
+import { WAR_STRINGS } from './i18n_war.js';
+import { ITEM_STRINGS, ITEM_NAMES } from './i18n_items.js';
 import { ANIMAL_STRINGS, SPECIES_RO, SPECIES_EN, PREFIX } from './i18n_animals.js';
 
 const en = {
@@ -440,7 +442,9 @@ const names = {
 // people (phases 4 and 5) live in their own file
 Object.assign(en, PEOPLE_STRINGS.en); Object.assign(ro, PEOPLE_STRINGS.ro);
 Object.assign(en, TOWN_STRINGS.en); Object.assign(ro, TOWN_STRINGS.ro);
-for (const l of ['en', 'ro']) for (const [kind, rows] of Object.entries(PEOPLE_NAMES[l])) names[l][kind] = { ...(names[l][kind] || {}), ...rows };
+Object.assign(en, WAR_STRINGS.en); Object.assign(ro, WAR_STRINGS.ro);
+Object.assign(en, ITEM_STRINGS.en); Object.assign(ro, ITEM_STRINGS.ro);
+for (const l of ['en', 'ro']) for (const [kind, rows] of [...Object.entries(PEOPLE_NAMES[l]), ...Object.entries(ITEM_NAMES[l])]) names[l][kind] = { ...(names[l][kind] || {}), ...rows };
 // animals (phase 3)
 Object.assign(en, ANIMAL_STRINGS.en); Object.assign(ro, ANIMAL_STRINGS.ro);
 names.en.species = { ...SPECIES_EN }; names.ro.species = Object.fromEntries(Object.entries(SPECIES_RO).map(([k, v]) => [k, v[0]]));

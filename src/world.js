@@ -58,7 +58,7 @@ export function createWorld({ size = CONFIG.DEFAULT_MAP_SIZE, seed = '1', name =
   return {
     name, seed: String(seed), size, n, tiles,
     settings: { mapType: 'continents', sea: CONFIG.SEA_SLIDER_DEFAULT, temperature: 0, moisture: 0, ...settings },
-    tick: 0,
+    tick: CONFIG.WORLD_START_HOUR * TICKS_PER_HOUR, // a morning, so the first people placed are up and about
     rng: new Rng(`${seed}:sim`), // simulation randomness; world generation uses its own streams
     volcanoes: [], // [{x, y}]
     // JSON state shared by systems and saved whole: climate, world age, clouds, laws, timers

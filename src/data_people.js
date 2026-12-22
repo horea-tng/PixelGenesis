@@ -205,8 +205,9 @@ export const SKILLS = ['foraging', 'farming', 'animal_handling', 'hunting', 'fis
 export const JOBS = [
   { id: 'gatherer', skill: 'foraging', needs: null }, { id: 'fisher', skill: 'fishing', needs: null },
   { id: 'hunter', skill: 'hunting', needs: 'animals' }, // prey arrives in phase 3
-  { id: 'woodcutter', skill: 'woodcutting', needs: null }, { id: 'miner', skill: 'mining', needs: null }, { id: 'builder', skill: 'construction', needs: null },
+  { id: 'woodcutter', skill: 'woodcutting', needs: null }, { id: 'miner', skill: 'mining', needs: null }, { id: 'builder', skill: 'construction', needs: null }, { id: 'farmer', skill: 'farming', needs: null },
   { id: 'toolmaker', skill: 'carpentry', needs: 'stone_tools' }, { id: 'healer', skill: 'medicine', needs: null },
+  { id: 'smith', skill: 'smithing', needs: 'bronze' }, { id: 'guard', skill: 'melee', needs: 'bronze' },
   { id: 'leader', skill: 'leadership', needs: null },
 ];
 // Career ranks by skill level (section 11).
@@ -251,12 +252,68 @@ export const FORAGE = {
   healing_herb: [80, 150, 200, 150], poison_plant: [0, 0, 0, 0], glow_tree: [200, 300, 300, 300],
 };
 
-// Items (section 13, the Stone-era part): what a band can make now.
-export const ITEMS = [
-  { id: 'stone_tool', tech: 'stone_tools', forage: 1.25, wood: 1.5, durability: 60 },
-  { id: 'spear', tech: 'stone_tools', hunt: 1.5, melee: 1.3, durability: 50 },
-  { id: 'art_carving', tech: null, beauty: 5, durability: 400 },
-];
+// Items (section 13). Materials: p, how good a thing made of it is next to a stone one; era, when people
+// learn to work it; ore, the metal it takes (rare: only from the town's own mines, the others are also
+// bought from peddlers; dear: for so many times its weight in common metal); c, its colours: main, shade, light.
+export const MATERIALS = {
+  wood: { p: 0.9, c: ['#9a6a3a', '#66421f', '#c08c54'] }, bone: { p: 1, c: ['#e0d4b4', '#a5977a', '#f8f1dc'] }, stone: { p: 1, c: ['#96948e', '#67655f', '#c2bfb8'] },
+  leather: { p: 1, c: ['#8f5e36', '#5e3a1e', '#b58150'] }, cloth: { p: 0.8, c: ['#7d8794', '#525b68', '#a9b3bf'] },
+  obsidian: { p: 1.35, ore: 'obsidian', rare: true, c: ['#3c2f56', '#1b1428', '#9a7cd8'] },
+  copper: { p: 1.1, era: 1, ore: 'copper', c: ['#cc7a42', '#8c4a24', '#f0a670'] }, bronze: { p: 1.3, era: 1, ore: 'copper', c: ['#c28c40', '#835821', '#ecc070'] },
+  iron: { p: 1.55, era: 2, ore: 'iron', c: ['#99a1ab', '#5f6771', '#ccd3da'] }, steel: { p: 1.8, era: 4, ore: 'iron', c: ['#c2ccd6', '#7a8794', '#f4f9fc'] },
+  silver: { p: 1.6, era: 1, ore: 'silver', dear: 5, c: ['#d6dfe8', '#8f9caa', '#ffffff'] }, gold: { p: 2, era: 3, ore: 'gold', dear: 8, c: ['#f2c230', '#a87a18', '#fff2a8'] },
+  gems: { p: 2.4, era: 1, ore: 'gems', rare: true, c: ['#e04a6a', '#8e2440', '#ffb0c0'] },
+  mythril: { p: 2.2, era: 2, ore: 'mythril', rare: true, c: ['#6fdbe4', '#2f93a4', '#dcffff'] }, adamantine: { p: 2.5, era: 2, ore: 'adamantine', rare: true, c: ['#9d52e2', '#55278c', '#dcb0ff'] },
+};
+const METALS = ['copper', 'bronze', 'iron', 'steel', 'mythril', 'adamantine'], HEADS = ['stone', 'obsidian', ...METALS];
+// Item types. from, to: the eras that make them; power: a weapon's blow, the share of a blow armour stops,
+// how much a tool helps; mats: from the poorest to the best; plain: power whatever it is made of; reach:
+// tiles it strikes at; shot: what flies; two: needs both hands; hit: how surely it lands; pierce: share of
+// the armour it ignores; pace: walking speed of who wears it.
+export const ITEM_TYPES = {
+  club: { slot: 'weapon', from: 0, to: 1, power: 1, mats: ['wood', 'bone'] },
+  battle_axe: { slot: 'weapon', from: 0, to: 4, power: 1.25, hit: 0.95, mats: HEADS },
+  spear: { slot: 'weapon', from: 0, to: 3, power: 1.15, reach: 2.3, mats: HEADS },
+  bow: { slot: 'weapon', from: 0, to: 4, power: 1.05, reach: 6, hit: 0.75, shot: 'arrow', two: true, mats: ['wood', ...METALS] },
+  sword: { slot: 'weapon', from: 1, to: 5, power: 1.35, hit: 1.05, mats: METALS },
+  mace: { slot: 'weapon', from: 3, to: 5, power: 1.3, pierce: 0.4, mats: METALS },
+  halberd: { slot: 'weapon', from: 4, to: 5, power: 1.5, reach: 2.5, two: true, mats: METALS },
+  crossbow: { slot: 'weapon', from: 4, to: 5, power: 1.3, reach: 6, hit: 0.75, pierce: 0.4, shot: 'bolt', two: true, mats: METALS },
+  musket: { slot: 'weapon', from: 5, to: 6, power: 3, plain: true, reach: 6, hit: 0.65, pierce: 0.6, shot: 'bullet', two: true, mats: ['iron'] },
+  pistol: { slot: 'weapon', from: 6, to: 8, power: 2.6, plain: true, reach: 5, hit: 0.75, pierce: 0.6, shot: 'bullet', two: true, mats: ['iron'] },
+  rifle: { slot: 'weapon', from: 6, to: 8, power: 3.4, plain: true, reach: 7, hit: 0.85, pierce: 0.6, shot: 'bullet', two: true, mats: ['iron'] },
+  machine_gun: { slot: 'weapon', from: 7, to: 8, power: 3.9, plain: true, reach: 7, hit: 0.95, pierce: 0.6, shot: 'burst', two: true, mats: ['iron'] },
+  shield: { slot: 'shield', from: 1, to: 4, power: 0.1, mats: ['wood', 'leather', ...METALS] },
+  cap: { slot: 'helmet', from: 0, to: 2, power: 0.04, mats: ['leather'] },
+  helmet: { slot: 'helmet', from: 1, to: 5, power: 0.07, mats: METALS },
+  great_helm: { slot: 'helmet', from: 4, to: 4, power: 0.08, mats: METALS },
+  shako: { slot: 'helmet', from: 6, to: 6, power: 0.05, plain: true, mats: ['cloth'] },
+  steel_helmet: { slot: 'helmet', from: 7, to: 8, power: 0.17, plain: true, mats: ['steel'] },
+  leather_armor: { slot: 'armor', from: 0, to: 4, power: 0.09, mats: ['leather'] },
+  cuirass: { slot: 'armor', from: 1, to: 3, power: 0.12, pace: 0.98, mats: METALS },
+  mail: { slot: 'armor', from: 3, to: 4, power: 0.13, pace: 0.97, mats: ['iron', 'steel', 'mythril', 'adamantine'] },
+  plate: { slot: 'armor', from: 4, to: 5, power: 0.15, pace: 0.94, mats: ['steel', 'mythril', 'adamantine'] },
+  uniform: { slot: 'armor', from: 6, to: 7, power: 0.08, plain: true, mats: ['cloth'] },
+  vest: { slot: 'armor', from: 8, to: 8, power: 0.34, plain: true, pace: 0.98, mats: ['cloth'] },
+  boots: { slot: 'boots', from: 1, to: 8, power: 0.015, pace: 1.04, mats: ['leather'] },
+  ring: { slot: 'ring', from: 0, to: 8, power: 1, mats: ['bone', 'copper', 'silver', 'gold', 'gems'] },
+  amulet: { slot: 'amulet', from: 0, to: 5, power: 1, mats: ['bone', 'stone', 'silver', 'gold', 'gems'] },
+  watch: { slot: 'amulet', from: 6, to: 7, power: 1.5, mats: ['iron', 'silver', 'gold'] },
+  phone: { slot: 'amulet', from: 8, to: 8, power: 3, plain: true, mats: ['steel'] },
+  knife: { slot: 'tool', from: 0, to: 8, power: 1, mats: HEADS }, sickle: { slot: 'tool', from: 0, to: 8, power: 1, mats: HEADS }, axe: { slot: 'tool', from: 0, to: 8, power: 1, mats: HEADS },
+  pick: { slot: 'tool', from: 0, to: 8, power: 1, mats: HEADS }, hoe: { slot: 'tool', from: 0, to: 8, power: 1, mats: HEADS }, hammer: { slot: 'tool', from: 0, to: 8, power: 1, mats: HEADS },
+  rod: { slot: 'tool', from: 0, to: 8, power: 1.2, mats: ['wood', 'bone', 'steel'] }, satchel: { slot: 'tool', from: 0, to: 8, power: 1, mats: ['leather'] }, toy: { slot: 'tool', from: 0, to: 8, power: 1, mats: ['wood', 'bone', 'cloth'] },
+};
+// Quality, from the maker's skill, mood and luck; the last one gets a name of its own.
+export const QUALITIES = [{ id: 'crude', mul: 0.85 }, { id: 'normal', mul: 1 }, { id: 'fine', mul: 1.15 }, { id: 'masterwork', mul: 1.35 }, { id: 'legendary', mul: 1.7 }];
+// Special properties of fine things, and the slots or types they fit: power and hit multiply those of the
+// item, uses its life, pace the walk of who wears it; guard adds to what armour stops; legend: only on legends.
+export const ITEM_MODS = {
+  sharp: { fits: ['battle_axe', 'spear', 'sword', 'halberd', 'knife', 'sickle', 'axe', 'pick', 'hoe'], power: 1.15 }, strong: { fits: ['club', 'mace', 'bow', 'crossbow', 'musket', 'pistol', 'rifle', 'machine_gun', 'hammer'], power: 1.15 },
+  balanced: { fits: ['weapon'], hit: 1.12 }, flaming: { fits: ['battle_axe', 'spear', 'sword', 'mace', 'halberd', 'bow'], power: 1.25, legend: true },
+  thick: { fits: ['shield', 'helmet', 'armor'], power: 1.15 }, light: { fits: ['shield', 'armor', 'boots'], pace: 1.04 }, sturdy: { fits: ['weapon', 'shield', 'helmet', 'armor', 'boots', 'tool'], uses: 2 },
+  blessed: { fits: ['weapon', 'shield', 'armor', 'ring', 'amulet'], guard: 0.05 },
+};
 
 // Life stages (section 9), human ages; other races scale them.
 export const LIFE_STAGES = [

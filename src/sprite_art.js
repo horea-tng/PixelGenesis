@@ -1,4 +1,4 @@
-// Authored pixel sprites for people and animals (section 21). Each sprite is a small grid of
+// Authored pixel sprites for animals (section 21; people are in people_art.js). Each sprite is a small grid of
 // letters facing right; letters map to colours (body, dark, light, eye...). A sprite is baked once
 // per colour set into a small canvas: a dark outline around every shape, a light rim on top edges,
 // then drawn scaled with smoothing off. Two walking frames: the legs rows swap.
@@ -45,29 +45,6 @@ export function blit(ctx, cv, sx, sy, k, left = false, lying = false) {
   if (lying) { ctx.rotate(left ? Math.PI / 2 : -Math.PI / 2); ctx.drawImage(cv, Math.round(-w / 2 - h / 2), Math.round(-h + w / 2), Math.round(w), Math.round(h)); }
   else { ctx.scale(-1, 1); ctx.drawImage(cv, Math.round(-w / 2), Math.round(-h), Math.round(w), Math.round(h)); }
   ctx.restore();
-}
-
-// ---------- people ----------
-// H hair, S skin, E eye, C clothes, c clothes in shade, L trousers or legs, F feet, B beard
-const HEAD = {
-  short: ['..HHH..', '.HHHHH.', '.HSSSE.', '.SSSSS.', '..SSS..'],
-  long: ['..HHH..', '.HHHHH.', 'HHSSSE.', 'HHSSSS.', 'HHSSS..'],
-  curly: ['.HHHHH.', 'HHHHHHH', '.HSSSE.', '.SSSSS.', '..SSS..'],
-  bald: ['..SSS..', '.SSSSS.', '.SSSSE.', '.SSSSS.', '..SSS..'],
-  beard: ['..HHH..', '.HHHHH.', '.HSSSE.', '.SBSSB.', '..BBB..'],
-};
-const BODY = ['.CCCCC.', 'SCCCCCS', 'SCCCCCS', '.cCCCc.'];
-const LEGS = [['.LL.LL.', '.LL.LL.', '.FF.FF.'], ['..LLL..', '..LLL..', '..FFF..']];
-const LONG_BACK = ['HCCCCC.', 'HCCCCCS', 'SCCCCCS', '.cCCCc.']; // long hair over the back
-
-export function personSprite(p, pal, frame) {
-  const style = p.sex === 'M' && p.looks.bald && p.age > 35 ? 'bald'
-    : p.sex === 'M' && p.age >= 18 && p.looks.beard > 0.45 ? 'beard'
-      : p.sex === 'F' ? 'long' : p.looks.hairType === 'curly' ? 'curly' : 'short';
-  const key = `p|${style}|${frame}|${pal.skin}|${pal.hair}|${pal.cloth}`;
-  if (cache.has(key)) return cache.get(key);
-  const rows = [...HEAD[style], ...(style === 'long' ? LONG_BACK : BODY), ...LEGS[frame]];
-  return bake(key, rows, { H: pal.hair, B: pal.hair, S: pal.skin, E: '#2a1a10', C: pal.cloth, c: lift(pal.cloth, 0.72), L: pal.legs, F: '#2e2218' });
 }
 
 // ---------- animals ----------

@@ -1,22 +1,23 @@
-// Person inspector (section 22): tabs for overview, body, mind, social, family, skills and the life
-// log. Names of kin and friends are links that select that person. Archived dead people show
+// Person inspector (section 22): the person with their gear on top, then tabs for overview, inventory
+// (inspector_items.js), body, mind, social, family, skills and the life log. Names of kin and friends are links that select that person. Archived dead people show
 // what the archive keeps (name, dates, cause, family, last log lines).
 import { CONFIG } from './config.js';
 import { SKILLS, BIG_FIVE } from './data.js';
 import { t, name } from './i18n.js';
 import { dateOf } from './world.js';
-import { person, alive, ageOf, kinType, inbreeding, stageOf } from './entities.js';
+import { person, alive, ageOf, lifeAge, kinType, inbreeding, stageOf } from './entities.js';
 import { weight, bmi, fatPct, healthOf } from './body.js';
 import { moodParts } from './mind.js';
 import { opinion } from './social.js';
 import { rankOf } from './skills.js';
 import { bandOf } from './settlement.js';
 import { cultureOf } from './culture.js';
+import { gearHead, gearTab, itemName } from './inspector_items.js';
 
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k !== null && k !== undefined)); return e; };
 // status chips: hardship red, ordinary states blue, gifts gold
 const STATUS_TONE = { pregnant: 'info', nursing: 'info', asleep: 'info', hungry: 'warn', thirsty: 'warn', cold: 'warn', overheated: 'warn', wet: 'warn', in_pain: 'warn', exhausted: 'warn', inspired: 'good', blessed: 'good', drunk: 'warn' };
-const TABS = ['overview', 'body', 'mind', 'social', 'family', 'skills', 'log'];
+const TABS = ['overview', 'gear', 'body', 'mind', 'social', 'family', 'skills', 'log'];
 const dl = (rows) => el('dl', {}, ...rows.filter(Boolean).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, typeof v === 'object' ? v : String(v))]));
 const bar = (v, color = '#6fbf5a') => el('span', { className: 'bar', title: Math.round(v) }, el('i', { style: `width:${Math.max(0, Math.min(100, v))}%;background:${color}` }));
 const fmtDate = (tick) => { const d = dateOf(tick); return t('date.format', { day: d.day, month: t(`month.${d.month}`), year: d.year }); };
@@ -33,13 +34,13 @@ export function renderPerson(ui, body, id) {
     return a;
   };
   const tab = ui.personTab || 'overview';
-  const age = ((p.alive ? w.tick : p.death) - p.birth) / (CONFIG.DAYS_PER_MONTH * CONFIG.MONTHS_PER_YEAR * CONFIG.SECONDS_PER_DAY * CONFIG.TICKS_PER_SECOND);
+  const age = lifeAge((p.alive ? w.tick : p.death) - p.birth);
   const head = el('h4', { textContent: `${fullName(p)}${p.alive ? '' : ' †'}` });
-  const sub = el('p', { className: 'sub', textContent: `${t(`sex.${p.sex}`)}, ${t('unit.years', { n: Math.floor(age) })}` + (p.alive ? `, ${name('stage', stageOf(w, p))}` : `, ${t(`cause.${p.cause}`)}`) });
+  const sub = el('p', { className: 'sub', textContent: `${t(`sex.${p.sex}${age < 13 ? 'c' : ''}`)}, ${t('unit.years', { n: Math.floor(age) })}` + (p.alive ? `, ${name('stage', stageOf(w, p))}` : `, ${t(`cause.${p.cause}`)}`) });
   if (!p.alive) {
     body.replaceChildren(head, sub, dl([
-      [t('person.born'), fmtDate(p.birth)], [t('person.died'), fmtDate(p.death)], [t('person.cause'), t(`cause.${p.cause}`)],
-      p.killer && [t('person.killer'), link(p.killer)],
+      [t('person.born'), p.birth < 0 ? t('person.beforeWorld') : fmtDate(p.birth)], [t('person.died'), fmtDate(p.death)], [t('person.cause'), t(`cause.${p.cause}`)],
+      p.killer && [t('person.killer'), el('span', {}, link(p.killer), p.slainWith && p.cause !== 'murder' ? ` (${itemName(p.slainWith)})` : '')],
       p.motherId && [t('kin.mother'), link(p.motherId)], p.fatherId && [t('kin.father'), link(p.fatherId)],
       p.children.length && [t('kin.children'), el('span', {}, ...p.children.flatMap((c, k) => (k ? [', ', link(c)] : [link(c)])))],
     ]), logList(w, p));
@@ -58,7 +59,7 @@ export function renderPerson(ui, body, id) {
       dl([
         [t('person.health'), bar(healthOf(p), '#7be07b')], [t('person.mood'), bar(m.mood, '#e0b040')], [t('person.stress'), bar(m.stress, '#c08cff')],
         [t('person.task'), p.ai.task ? t(`task.${p.ai.task.id}`) : p.age < CONFIG.TODDLER_UNTIL ? t('task.carried') : t('task.idle')],
-        [t('person.job'), p.job ? name('job', p.job) : t('common.none')],
+        [t('person.job'), p.soldier ? t('person.soldier', { kingdom: w.state.kingdoms?.find((k) => k.id === p.soldier.k)?.name || '' }) : p.job ? name('job', p.job) : t('common.none')],
         band && [t('person.band'), band.name + (band.chiefId === p.id ? ` (${t('person.chief')})` : '')],
         [t('person.culture'), cultureOf(w, p.cultureId)?.name || ''],
         m.goal && [t('person.goal'), name('goal', m.goal)],
@@ -71,7 +72,7 @@ export function renderPerson(ui, body, id) {
         const label = kind === 'trait' ? name('trait', id) : kind === 'moodlet' ? name('moodlet', id) : kind === 'need' ? name('need', id) : t('person.focusGood');
         return el('li', { className: v >= 0 ? 'good' : 'bad', textContent: `${v > 0 ? '+' : ''}${v} ${label}` });
       })));
-  } else if (tab === 'body') {
+  } else if (tab === 'gear') content = gearTab(ui, w, p, { link, dl, bar, fmtDate }); else if (tab === 'body') {
     content = el('div', {}, dl([
       [t('body.height'), t('unit.cm', { n: Math.round(b.height) })], [t('body.potential'), t('unit.cm', { n: Math.round(b.pot - b.stunt) })],
       [t('body.weight'), t('unit.kg', { n: weight(b).toFixed(1) })], [t('body.bmi'), bmi(b).toFixed(1)], [t('body.fat'), t('unit.pct', { n: fatPct(b).toFixed(1) })],
@@ -128,7 +129,7 @@ export function renderPerson(ui, body, id) {
     const rows = SKILLS.map((s, i) => [s, p.skills[i]]).filter(([, v]) => v >= 0.5).sort((x, y) => y[1] - x[1]);
     content = rows.length ? dl(rows.map(([s, v]) => [name('skill', s), `${v.toFixed(1)} · ${name('rank', rankOf(v))}`])) : el('p', { textContent: t('skills.none') });
   } else content = logList(w, p);
-  body.replaceChildren(head, sub, tabs, content);
+  body.replaceChildren(head, sub, gearHead(ui, w, p), tabs, content);
   return true;
 }
 
@@ -143,6 +144,7 @@ function logList(w, p) {
     if (params.part) params.part = name('part', params.part);
     if (params.type) params.type = name('injury', params.type);
     if (params.kind) params.kind = t(`break.${params.kind}`);
+    if (params.item) params.item = itemName(params.item);
     if (params.what) params.what = t(`building.${params.what}`);
     const d = dateOf(e.tick);
     return el('li', {}, el('time', { textContent: `${d.year}/${d.month + 1} ` }), t(`log.${e.key}`, params));

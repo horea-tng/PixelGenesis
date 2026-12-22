@@ -92,7 +92,7 @@ export class Powers {
     const u = this.undoStack.pop();
     if (!u) return null;
     const t = this.world.tiles;
-    for (const [i, vals] of u.changes) TILE_FIELDS.forEach(([f], k) => { t[f][i] = vals[k]; });
+    for (const [i, vals] of u.changes) TILE_FIELDS.forEach(([f], k) => { if (f !== 'building' && f !== 'road') t[f][i] = vals[k]; }); // towns may have built there since
     this.world.volcanoes = u.volcanoes;
     const R = CONFIG.GROUNDWATER_RANGE_TILES;
     const [x0, y0, x1, y1] = u.box;

@@ -11,9 +11,11 @@ import { Input } from './input.js';
 import { Powers, PAINTING_TOOLS } from './powers.js';
 import { SPAWN_TOOLS } from './tabs.js';
 import { dropSeeds, isSeedTool } from './seeds.js';
-import { spawnPerson } from './entities.js';
+import { spawnPerson, spawnTribe } from './entities.js';
+import { chooseCamp } from './settlement.js';
 import { spawnGroup } from './animals.js';
 import { subspeciesName } from './inspector_animal.js';
+import { itemName } from './inspector_items.js';
 import { spawnCloud } from './weather.js';
 import { startAge } from './events.js';
 import { sun } from './climate.js';
@@ -73,6 +75,15 @@ class Game {
     this.bus.on('settled', (e) => this.ui.log('event.settled', { band: this.world.state.bands.find((b) => b.id === e.band)?.name || '' }, [e.x, e.y]));
     this.bus.on('townGrew', (e) => this.ui.log('event.townGrew', { band: this.world.state.bands.find((b) => b.id === e.band)?.name || '', stage: t(`stage.${e.stage}`) }, [e.x, e.y]));
     this.bus.on('townEra', (e) => this.ui.log('event.townEra', { band: this.world.state.bands.find((b) => b.id === e.band)?.name || '', era: t(`era.${e.era}`) }, [e.x, e.y]));
+    this.bus.on('legend', (e) => this.ui.log('event.legend', { who: who(e.by), item: itemName(e.item) }, [e.x, e.y]));
+    // kingdoms and war
+    const kname = (id) => this.world.state.kingdoms?.find((k) => k.id === id)?.name || '';
+    const tname = (id) => this.world.state.bands.find((b) => b.id === id)?.name || '';
+    this.bus.on('kingdomFounded', (e) => this.ui.log('event.kingdomFounded', { kingdom: kname(e.kingdom) }, [e.x, e.y]));
+    this.bus.on('warDeclared', (e) => this.ui.log('event.warDeclared', { a: kname(e.a), b: kname(e.b) }, [e.x, e.y]));
+    this.bus.on('peace', (e) => this.ui.log('event.peace', { a: kname(e.a), b: kname(e.b) }));
+    this.bus.on('townCaptured', (e) => this.ui.log('event.townCaptured', { to: kname(e.to), from: kname(e.from), town: tname(e.town) }, [e.x, e.y]));
+    this.bus.on('kingdomFell', (e) => this.ui.log('event.kingdomFell', { kingdom: kname(e.kingdom) }));
     this.bus.on('bandSplit', (e) => this.ui.log('event.bandSplit', { band: this.world.state.bands.find((b) => b.id === e.to)?.name || '' }, [e.x, e.y]));
     this.bus.on('strangerJoined', (e) => this.ui.log('event.stranger', { who: who(e.id) }, [e.x, e.y]));
     // animals (phase 3)
@@ -110,12 +121,15 @@ class Game {
     }, 30);
   }
 
-  // The title screen: a small generated world with its animals runs behind the menu while the
-  // camera drifts over it. It is never saved; New world or Load replaces it.
+  // The title screen: a small generated world with its animals and a tribe building its first village
+  // runs behind the menu while the camera drifts over it. It is never saved; New world or Load replaces it.
   startDemo() {
     if (this.world || this.demo) return;
     const w = generateWorld({ seed: String((Math.random() * 1e6) | 0), size: CONFIG.DEMO_WORLD_SIZE });
     this.demo = { world: w, sim: createSim(w, new EventBus()), t: 0, acc: 0 };
+    const at = chooseCamp(w, w.size / 2, w.size / 2, w.size * 0.3, w.rng);
+    if (at) spawnTribe(w, w.rng, at[0], at[1]);
+    this.demo.at = at || [w.size / 2, w.size / 2];
     this.renderer.setWorld(w);
     this.camera.frame(w.size, 0, 0);
     this.camera.zoom = this.camera.targetZoom = CONFIG.DEMO_ZOOM;
@@ -126,8 +140,8 @@ class Game {
     const t0 = performance.now();
     while (d.acc >= 1 && performance.now() - t0 < 8) { d.sim.step(); d.acc--; }
     d.acc = Math.min(d.acc, 2);
-    const s = d.world.size, r = s * 0.14, a = d.t * 0.03;
-    this.camera.centerOn(s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a * 0.7) * r * 0.8);
+    const r = CONFIG.DEMO_DRIFT, a = d.t * 0.05, aside = (d.at[0] > d.world.size / 2 ? -0.27 : 0.27) * this.camera.viewW / this.camera.scale(); // the village beside the menu, on the side where the map goes on behind it
+    this.camera.centerOn(d.at[0] + aside + Math.sin(a) * r, d.at[1] + Math.sin(a * 0.7) * r * 0.6);
   }
 
   setWorld(world, systemsData) {
@@ -297,7 +311,7 @@ class Game {
         if (this.renderer.hover) this.renderer.hover.line = null;
       },
       cancel: () => { if (this.tools?.stroke) this.tools.end(); this.shiftLine = false; },
-      inspect: (x, y) => { if (!inside(x, y)) return; if (SPAWN_TOOLS.has(this.tool)) this.spawn(this.tool, x, y); else this.ui.inspect(x, y); },
+      inspect: (x, y, fx, fy) => { if (!inside(x, y)) return; if (SPAWN_TOOLS.has(this.tool)) this.spawn(this.tool, x, y); else this.ui.inspect(x, y, fx, fy); },
       hover: (x, y, shift) => {
         if (x == null || !this.world) { this.renderer.hover = null; return; }
         this.cursor = [x, y];

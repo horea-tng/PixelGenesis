@@ -11,9 +11,17 @@ import { createBody, serializeBody, deserializeBody } from './body.js';
 import { createMind, serializeMind, deserializeMind } from './mind.js';
 import { createBand, joinBand, leaveBand, bandOf, addGrave } from './settlement.js';
 import { onDeath } from './social.js';
+import { noGear, outfit, credit, estate, label } from './items.js';
 
 export const TICKS_PER_YEAR = TICKS_PER_DAY * CONFIG.DAYS_PER_MONTH * CONFIG.MONTHS_PER_YEAR;
-export const ageOf = (w, p) => (w.tick - p.birth) / TICKS_PER_YEAR;
+// People live faster than the calendar (Decision 2026-12-22 Fast history): childhood runs CHILD_PACE and
+// adult life ADULT_PACE years per game year, so new generations fill a town while you watch. Every age
+// in the game goes through these two functions.
+const GROWN_TICKS = CONFIG.GROWN_AGE / CONFIG.CHILD_PACE * TICKS_PER_YEAR;
+export const lifeAge = (ticks) => (ticks < GROWN_TICKS ? ticks / TICKS_PER_YEAR * CONFIG.CHILD_PACE : CONFIG.GROWN_AGE + (ticks - GROWN_TICKS) / TICKS_PER_YEAR * CONFIG.ADULT_PACE);
+export const ticksAtAge = (age) => Math.round(age < CONFIG.GROWN_AGE ? age / CONFIG.CHILD_PACE * TICKS_PER_YEAR : GROWN_TICKS + (age - CONFIG.GROWN_AGE) / CONFIG.ADULT_PACE * TICKS_PER_YEAR);
+export const lifePace = (age) => (age < CONFIG.GROWN_AGE ? CONFIG.CHILD_PACE : CONFIG.ADULT_PACE); // years lived per game year at this age
+export const ageOf = (w, p) => lifeAge(w.tick - p.birth);
 export const raceOf = (p) => RACES.find((r) => r.id === p.race) || RACES[0];
 
 // Life stage from age (section 9): baby, toddler, child, teen, adult, elder.
@@ -51,13 +59,15 @@ export function createPerson(w, rng, o) {
     motherId: o.motherId || null, fatherId: o.fatherId || null, legalFatherId: o.legalFatherId ?? o.fatherId ?? null,
     spouseId: null, exSpouses: [], children: [], adoptedBy: null,
     traits: [], schemes: [], renown: 0, notoriety: 0, status: 'commoner',
-    skills: new Float32Array(SKILLS.length), job: null, inventory: { food: 0, tools: [] },
+    skills: new Float32Array(SKILLS.length), job: null, inventory: { food: 0 }, gear: noGear(), kills: 0, shot: null, hurt: -99,
     rel: new Map(), log: [],
-    ai: { task: null, plan: null, think: w.tick + (w.state.nextPersonId % CONFIG.THINK_SPREAD_TICKS), carrying: null, carriedBy: null, scores: [] },
+    ai: { task: null, path: null, pathGoal: -1, pause: 0, fails: 0, act: 1.4, date: null, caredBy: null, carrying: null, carriedBy: null },
     bubble: null, emote: null,
+    // set by the systems; listed here so every person has the same shape (the engine reads them much faster)
+    age: 0, stage: 'adult', health: 100, v: 0, soldier: null, affairWith: null, f: 0, body: null, mind: null,
   };
   p.name.last = surname(culture, father, mother, rng);
-  const ageYears = (w.tick - p.birth) / TICKS_PER_YEAR;
+  const ageYears = ageOf(w, p);
   p.body = createBody(w, p, race, ageYears, rng);
   p.mind = createMind(w, p, rng, mother, father, culture, ageYears);
   w.people.push(p);
@@ -77,6 +87,9 @@ export function kill(w, p, cause, by = null, bus = null) {
   p.killer = by;
   addLog(w, p, 'died', { cause });
   onDeath(w, p);
+  const killer = by ? alive(w, by) : null;
+  if (killer) { p.slainWith = killer.gear.weapon ? label(killer.gear.weapon) : null; credit(w, killer, p, cause); }
+  estate(w, p, killer);
   const carried = p.ai.carrying && alive(w, p.ai.carrying);
   if (carried) carried.ai.carriedBy = null;
   if (p.ai.carriedBy) { const c = alive(w, p.ai.carriedBy); if (c) c.ai.carrying = null; }
@@ -92,7 +105,7 @@ export function kill(w, p, cause, by = null, bus = null) {
 export function archive(p) {
   return {
     id: p.id, alive: false, race: p.race, sex: p.sex, cultureId: p.cultureId, name: p.name, epithet: p.epithet,
-    birth: p.birth, death: p.death, cause: p.cause, killer: p.killer, motherId: p.motherId, fatherId: p.fatherId,
+    birth: p.birth, death: p.death, cause: p.cause, killer: p.killer, slainWith: p.slainWith, motherId: p.motherId, fatherId: p.fatherId,
     legalFatherId: p.legalFatherId, spouseId: p.spouseId, exSpouses: p.exSpouses, children: p.children,
     traits: p.traits.filter((t) => !['tall', 'short'].includes(t)), log: p.log.slice(-CONFIG.ARCHIVE_LOG),
     looks: p.looks, x: Math.round(p.x), y: Math.round(p.y), bandId: p.bandId,
@@ -194,7 +207,7 @@ function bandFor(w, rng, x, y, race) {
   return createBand(w, rng, culture, x, y);
 }
 
-const yearsAgo = (w, years) => w.tick - Math.round(years * TICKS_PER_YEAR);
+const yearsAgo = (w, years) => w.tick - ticksAtAge(years);
 
 export function spawnPerson(w, rng, x, y, o = {}) {
   ensurePeople(w);
@@ -203,6 +216,8 @@ export function spawnPerson(w, rng, x, y, o = {}) {
   const band = o.band || bandFor(w, rng, at[0], at[1], o.race || 'human');
   const p = createPerson(w, rng, { sex: o.sex, birth: yearsAgo(w, o.age ?? rng.range(18, 30)), cultureId: band.cultureId, x: at[0] + rng.range(-1, 1), y: at[1] + rng.range(-1, 1), ...o.extra });
   joinBand(w, p, band);
+  outfit(w, rng, p, band.era || 0);
+  band.store += CONFIG.SETTLER_KCAL; band.wood = (band.wood || 0) + CONFIG.SETTLER_WOOD; // everyone placed brings provisions and poles for a hut, so the first days go into building
   return p;
 }
 
@@ -248,7 +263,7 @@ export function spawnTribe(w, rng, x, y) {
   const families = rng.int(3, 6);
   let band = null;
   for (let f = 0; f < families; f++) {
-    const fam = spawnFamily(w, rng, x + rng.range(-3, 3), y + rng.range(-3, 3), { band, kids: rng.int(1, 4) });
+    const fam = spawnFamily(w, rng, (band ? band.campX : x) + rng.range(-3, 3), (band ? band.campY : y) + rng.range(-3, 3), { band, kids: rng.int(1, 4) });
     if (!fam.length) continue;
     band ||= bandOf(w, fam[0]);
     all.push(...fam);
@@ -274,6 +289,7 @@ export function relOf(a, bId) {
 export function serializePeople(w) {
   ensurePeople(w);
   return {
+    pace: 1, // ages run on the life clock (saves from before it are converted on load)
     people: w.people.map((p) => ({
       ...p, genome: genomeToArray(p.genome), skills: Array.from(p.skills), rel: [...p.rel.entries()],
       body: serializeBody(p.body), mind: serializeMind(p.mind), looks: undefined,
@@ -286,10 +302,14 @@ export function deserializePeople(w, data) {
   w.people = null;
   ensurePeople(w);
   if (!data) return;
+  if (!data.pace) { // a save from before the life clock: everyone keeps the age they had
+    for (const d of data.dead) d.birth = d.death - ticksAtAge((d.death - d.birth) / TICKS_PER_YEAR);
+    for (const p of data.people) p.birth = w.tick - ticksAtAge((w.tick - p.birth) / TICKS_PER_YEAR);
+  }
   for (const d of data.dead) { w.dead.set(d.id, d); w.byId.set(d.id, d); }
   for (const s of data.people) {
     const genome = arrayToGenome(s.genome);
-    const p = { ...s, genome, looks: looks(genome), skills: Float32Array.from(s.skills), rel: new Map(s.rel), body: deserializeBody(s.body), mind: deserializeMind(s.mind) };
+    const p = { gear: noGear(), kills: 0, shot: null, hurt: -99, ...s, genome, looks: looks(genome), skills: Float32Array.from(s.skills), rel: new Map(s.rel), body: deserializeBody(s.body), mind: deserializeMind(s.mind) };
     w.people.push(p);
     w.byId.set(p.id, p);
   }

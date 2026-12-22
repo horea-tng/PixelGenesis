@@ -6,7 +6,7 @@ import { CONFIG } from './config.js';
 
 export class Input {
   // h: { paints(): bool, start(tx, ty, shift), move(tx, ty, shift), end(tx, ty, shift), cancel(),
-  //      inspect(tx, ty), hover(tx, ty, shift) }
+  //      inspect(tx, ty, x, y), hover(tx, ty, shift) }
   constructor(canvas, camera, h) {
     this.canvas = canvas; this.camera = camera; this.h = h;
     this.pointers = new Map();
@@ -31,6 +31,7 @@ export class Input {
   }
 
   tile(e) { return this.camera.screenToTile(e.offsetX, e.offsetY).map(Math.floor); }
+  exact(e) { const [fx, fy] = this.camera.screenToTile(e.offsetX, e.offsetY); return [Math.floor(fx), Math.floor(fy), fx, fy]; } // the tile, and the very point on it
 
   down(e) {
     this.canvas.setPointerCapture(e.pointerId);
@@ -43,8 +44,8 @@ export class Input {
         this.pinch = this.pinchState();
       } else if (this.pointers.size === 1) {
         this.mode = 'pending';
-        const [tx, ty] = this.tile(e);
-        this.longPress = setTimeout(() => { if (this.mode === 'pending') { this.mode = null; this.h.inspect(tx, ty); } }, CONFIG.LONG_PRESS_MS);
+        const at = this.exact(e);
+        this.longPress = setTimeout(() => { if (this.mode === 'pending') { this.mode = null; this.h.inspect(...at); } }, CONFIG.LONG_PRESS_MS);
       }
       return;
     }
@@ -88,10 +89,10 @@ export class Input {
     const [tx, ty] = this.tile(e);
     const tap = Math.hypot(p.x - p.sx, p.y - p.sy) <= CONFIG.TAP_SLOP_PX;
     if (this.mode === 'pending' && !cancelled) { // quick touch tap: one application of the tool
-      if (this.h.paints()) { this.h.start(tx, ty, false); this.h.end(tx, ty, false); } else this.h.inspect(tx, ty);
+      if (this.h.paints()) { this.h.start(tx, ty, false); this.h.end(tx, ty, false); } else this.h.inspect(...this.exact(e));
     } else if (this.mode === 'tool') {
       if (cancelled) this.h.cancel(); else this.h.end(tx, ty, e.shiftKey);
-    } else if (this.mode === 'pan' && tap && e.button === 0 && !cancelled) this.h.inspect(tx, ty);
+    } else if (this.mode === 'pan' && tap && e.button === 0 && !cancelled) this.h.inspect(...this.exact(e));
     if (this.mode === 'pinch' && this.pointers.size === 1) { this.mode = 'pan'; return; } // lifting one finger keeps panning
     if (!this.pointers.size) this.mode = null;
   }

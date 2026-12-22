@@ -9,7 +9,7 @@ import { DISEASES, INJURIES, BIOMES, TRAITS, NEEDS } from './data.js';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, WATER, dateOf } from './world.js';
 import { airTemp } from './climate.js';
 import { heightPotential, expr, conditions } from './genetics.js';
-import { ageOf, stageOf, raceOf, kill, near, alive, person, createPerson, addLog, inbreeding, tileOf, TICKS_PER_YEAR } from './entities.js';
+import { ageOf, lifePace, stageOf, raceOf, kill, near, alive, person, createPerson, addLog, inbreeding, tileOf, TICKS_PER_YEAR } from './entities.js';
 import { addMoodlet, emote } from './mind.js';
 import { bandOf, joinBand, ceremony } from './settlement.js';
 import { addSecret } from './social.js';
@@ -42,6 +42,7 @@ export function createBody(w, p, race, age, rng) {
     injuries: [], ill: [], immune: [], statuses: [], asleep: false,
     menarche: rng.range(...race.pubertyF), menopause: rng.range(...race.menopause), preg: null, lastBirth: null,
     conditions: conditions(p.genome),
+    nursing: false, balAvg: undefined, leanPeak: 0, lastBalance: 0, lastIntake: 0, feel: 20, air: 20,
   };
   b.height = heightAt(age, pot, theta);
   const h = b.height / 100;
@@ -79,7 +80,8 @@ export function tdee(p, age = null) {
 // hunger level). Returns the kcal actually eaten.
 export function eat(p, kcal) {
   const b = p.body, need = tdee(p);
-  const room = (100 - b.hunger) * need * NEEDS_DECAY.hunger / 100;
+  // a thin body is hungrier: below a healthy fat level it can eat up to twice a day's needs to rebuild
+  const room = (100 - b.hunger) * need * NEEDS_DECAY.hunger / 100 * (1 + Math.max(0, 1 - fatPct(b) / CONFIG.FAT_FOR_FERTILITY));
   const eaten = Math.max(0, Math.min(kcal, room));
   b.intake += eaten;
   b.hunger = Math.min(100, b.hunger + (eaten / need) * 100 / NEEDS_DECAY.hunger);
@@ -133,15 +135,16 @@ export function bodyHour(w, p, rng, bus, hour) {
   b.hygiene = Math.max(0, b.hygiene - 100 * H / NEEDS_DECAY.hygiene);
   if (b.thirst <= 0) { b.zeroThirst += H; b.damage.thirst += CONFIG.DEHYDRATION_DAMAGE_PER_HOUR; } else { b.zeroThirst = Math.max(0, b.zeroThirst - H); b.damage.thirst = Math.max(0, b.damage.thirst - 2); }
   // body heat
-  let feel = airTemp(w, i, w.tick) + CONFIG.CLOTHES_C + (expr(p.genome, 'coldTolerance') - 0.5) * 8 + Math.min(4, fatPct(b) / 8);
-  const band = bandOf(w, p);
+  const band = bandOf(w, p), air = airTemp(w, i, w.tick);
+  const own = CONFIG.CLOTHES_C + (band?.era || 0) * CONFIG.CLOTHES_ERA_C + (p.gear.boots ? CONFIG.BOOTS_C : 0) + (expr(p.genome, 'coldTolerance') - 0.5) * 8 + Math.min(4, fatPct(b) / 8); // what they wear and what they are made of
+  let feel = air + own;
   const home = homeWarmth(w, p);
   if (home !== null) feel += home; // a hearth inside walls
   else if (band && band.fire && Math.hypot(p.x - band.campX, p.y - band.campY) <= CONFIG.FIRE_RADIUS) feel += CONFIG.FIRE_WARMTH + band.shelter * CONFIG.SHELTER_WARMTH;
   if (t.snow[i] > 40) feel -= 3;
-  const hot = airTemp(w, i, w.tick) + (expr(p.genome, 'heatTolerance') - 0.5) * -8;
+  const hot = air + (expr(p.genome, 'heatTolerance') - 0.5) * -8;
   b.feel = feel;
-  b.air = airTemp(w, i, w.tick) + (feel - airTemp(w, i, w.tick) - CONFIG.CLOTHES_C - (expr(p.genome, 'coldTolerance') - 0.5) * 8 - Math.min(4, fatPct(b) / 8)); // air plus fire, shelter and snow
+  b.air = feel - own; // air plus fire, shelter and snow
   if (feel < CONFIG.COMFORT_LOW_C) b.warmth = Math.max(0, b.warmth - (CONFIG.COMFORT_LOW_C - feel) * CONFIG.COLD_LOSS_PER_C_HOUR);
   else if (hot > CONFIG.COMFORT_HIGH_C) b.warmth = Math.max(0, b.warmth - (hot - CONFIG.COMFORT_HIGH_C) * CONFIG.COLD_LOSS_PER_C_HOUR);
   else b.warmth = Math.min(100, b.warmth + CONFIG.WARMTH_RECOVERY_PER_HOUR);
@@ -152,7 +155,7 @@ export function bodyHour(w, p, rng, bus, hour) {
   // hazards on the tile
   if (t.lava[i]) return kill(w, p, 'lava', null, bus);
   if (t.fire[i]) { injure(w, p, 'torso', 'burn', rng.range(20, 50), rng, bus); emote(p, 'fear'); if (b.injuries.filter((x) => x.type === 'burn').length > 3) return kill(w, p, 'fire', null, bus); }
-  if (t.waterType[i] !== WATER.NONE && t.waterDepth[i] > CONFIG.WADE_DEPTH && !t.ice[i] && rng.chance(CONFIG.DROWN_CHANCE_PER_HOUR * (1.5 - expr(p.genome, 'swimming')))) return kill(w, p, 'drowning', null, bus);
+  if (t.waterType[i] !== WATER.NONE && t.waterDepth[i] > CONFIG.WADE_DEPTH && !t.ice[i] && !t.road[i] && rng.chance(CONFIG.DROWN_CHANCE_PER_HOUR * (1.5 - expr(p.genome, 'swimming')))) return kill(w, p, 'drowning', null, bus);
   // injuries bleed
   let bleed = 0;
   for (const inj of b.injuries) if (!inj.bandaged) bleed += INJURY[inj.type].bleed * inj.sev / 50;
@@ -221,6 +224,12 @@ export function bodyDay(w, p, rng, bus) {
   const balance = b.balAvg;
   const essential = weight(b) * essentialPct(p, age) / 100;
   const leanTarget = leanBmiAt(age, race, p.sex) * (b.height / 100) ** 2;
+  // the fast life clock squeezes years of growing into days: a child that is not going hungry fills out
+  // along with its height, whatever today's plate held
+  if (age < CONFIG.GROWN_AGE && balance > -tdee(p, age) * CONFIG.STUNT_DEFICIT_SHARE) {
+    const lean = Math.max(b.lean, leanTarget * CONFIG.CHILD_FED_LEAN);
+    b.fat = Math.max(b.fat * lean / b.lean, lean * CONFIG.CHILD_FED_FAT); b.lean = lean;
+  }
   if (balance >= 0) {
     // children put surplus into growing lean mass first
     const toLean = Math.min(Math.max(0, leanTarget - b.lean), balance * BIO / CONFIG.KCAL_PER_KG_LEAN);
@@ -275,11 +284,11 @@ export function bodyDay(w, p, rng, bus) {
   if (!b.injuries.some((x) => INJURY[x.type].bleed)) b.blood = Math.min(100, b.blood + 20);
   // background mortality (Siler hazard per year; a game day is 1/24 year)
   const hazard = siler(age) * (1 + CONFIG.INBREEDING_MORTALITY * (p.f ?? 0)) * (age >= 30 ? traitMod(p, 'aging') * (1.6 - 1.2 * expr(p.genome, 'longevity')) : 1);
-  if (rng.chance(hazard / (CONFIG.DAYS_PER_MONTH * CONFIG.MONTHS_PER_YEAR))) {
+  if (rng.chance(hazard * lifePace(age) / (CONFIG.DAYS_PER_MONTH * CONFIG.MONTHS_PER_YEAR))) {
     const c = CONFIG.SILER;
     const parts = [c.a1 * Math.exp(-c.b1 * age), c.a2, c.a3 * Math.exp(c.b3 * age)];
     const r = rng.float() * (parts[0] + parts[1] + parts[2]);
-    return kill(w, p, r < parts[0] ? 'infant_illness' : r < parts[0] + parts[1] ? 'accident' : 'old_age', null, bus);
+    return kill(w, p, r < parts[0] ? 'infant_illness' : r < parts[0] + parts[1] ? 'accident' : p.age < 50 ? 'illness' : 'old_age', null, bus);
   }
   if (b.conditions.includes('weakHeart') && age > 30 && rng.chance(CONFIG.WEAK_HEART_DEATH)) return kill(w, p, 'heart', null, bus);
   // nursing: a mother nurses while her youngest is under the weaning age
@@ -298,18 +307,20 @@ function fertilityDay(w, p, rng, bus, age) {
   if (age < b.menarche || age >= b.menopause || has(p, 'infertile')) return;
   const partner = conceptionPartner(w, p, rng);
   if (!partner || ageOf(w, partner) < 14 || has(partner, 'infertile')) return;
-  let c = CONFIG.CONCEPTION_PER_DAY * (0.6 + 0.8 * expr(p.genome, 'fertility')) * traitMod(p, 'fertility');
+  let c = CONFIG.CONCEPTION_PER_DAY * CONFIG.BIRTH_PACE * (0.6 + 0.8 * expr(p.genome, 'fertility')) * traitMod(p, 'fertility');
   c *= age < 18 ? CONFIG.TEEN_FECUNDITY : age > 30 ? Math.max(0.15, 1 - (age - 30) * 0.06) : 1;
   const fp = fatPct(b);
   if (fp < CONFIG.FAT_FOR_FERTILITY) c *= Math.max(0, (fp - CONFIG.ESSENTIAL_FAT_PCT.F) / (CONFIG.FAT_FOR_FERTILITY - CONFIG.ESSENTIAL_FAT_PCT.F));
   if (b.nursing) c *= CONFIG.AMENORRHEA_FACTOR;
   const band = bandOf(w, p);
   if (band && band.store < band.members.length * CONFIG.LEAN_STORE_DAYS * CONFIG.BAND_KCAL_PER_HEAD_DAY) c *= CONFIG.LEAN_TIMES_FERTILITY; // fewer babies while the store could not carry the band through a winter
+  if (band?.settled && !p.homeId) c *= CONFIG.NO_HOME_FERTILITY; // couples wait for a roof: the builders set the pace of a town
+  c *= Math.max(0, 1 - w.people.length / CONFIG.PEOPLE_SOFT_CAP); // the world fills up slowly near the most people a laptop can run
   const pa = ageOf(w, partner);
   if (pa > 50) c *= Math.max(0.2, 1 - (pa - 50) * 0.03);
   if (!rng.chance(c)) return;
   const twins = rng.chance(CONFIG.TWIN_CHANCE * (0.5 + expr(p.genome, 'twinning')));
-  b.preg = { father: partner.id, start: w.tick, due: w.tick + Math.round(raceOf(p).pregnancyMonths * CONFIG.DAYS_PER_MONTH * TICKS_PER_DAY), twins, identical: twins && rng.chance(CONFIG.IDENTICAL_TWIN_SHARE) };
+  b.preg = { father: partner.id, start: w.tick, due: w.tick + Math.round(raceOf(p).pregnancyMonths * CONFIG.DAYS_PER_MONTH * TICKS_PER_DAY / CONFIG.BIRTH_PACE), twins, identical: twins && rng.chance(CONFIG.IDENTICAL_TWIN_SHARE) };
   addLog(w, p, 'pregnant', {});
 }
 

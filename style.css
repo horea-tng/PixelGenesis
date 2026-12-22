@@ -392,3 +392,46 @@ button.redbtn img.pxi { width: calc(42px * var(--ui)); height: calc(42px * var(-
 }
 
 .tools button img.pxi.creature { width: auto; height: auto; max-width: calc(52px * var(--ui)); max-height: calc(46px * var(--ui)); image-rendering: pixelated; transform: scale(3); transform-origin: center; }
+
+/* Animal inspector, WorldBox window layout (portrait, orange label lines, icon bars, icon + number boxes) */
+#inspectorBody .ai-card { display: grid; gap: 0.45em; }
+#inspectorBody .ai-top { display: grid; grid-template-columns: auto 1fr; gap: 0.6em; align-items: center; background: var(--wb-inner); border: 2px solid var(--wb-dark); border-radius: 6px; padding: 0.45em; }
+#inspectorBody .ai-portrait { width: 64px; height: 64px; display: grid; place-items: center; background: var(--wb-dark); border: 2px solid var(--wb-btn-edge); border-radius: 6px; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.35); }
+#inspectorBody .ai-sprite { image-rendering: pixelated; max-width: 58px; max-height: 58px; }
+#inspectorBody .ai-kv { display: grid; gap: 0.15em; }
+#inspectorBody .ai-kv > div { display: flex; justify-content: space-between; gap: 0.6em; }
+#inspectorBody .ai-kv span { color: var(--wb-yellow); }
+#inspectorBody .ai-kv b { color: #fff; font-weight: 600; text-align: right; }
+#inspectorBody .ai-meter { display: grid; grid-template-columns: auto 1fr; gap: 0.4em; align-items: center; background: var(--wb-inner); border: 2px solid var(--wb-dark); border-radius: 6px; padding: 0.3em 0.45em; }
+#inspectorBody .ai-track { position: relative; height: 1.15em; background: var(--wb-dark); border-radius: 4px; overflow: hidden; }
+#inspectorBody .ai-track i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; }
+#inspectorBody .ai-track em { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; color: #fff; font-size: 0.85em; text-shadow: 0 1px 0 #000; }
+#inspectorBody .ai-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35em; }
+#inspectorBody .ai-box { display: flex; align-items: center; gap: 0.35em; background: var(--wb-inner); border: 2px solid var(--wb-dark); border-radius: 6px; padding: 0.3em 0.45em; }
+#inspectorBody .ai-box b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#inspectorBody .ai-ico { width: 21px; height: 18px; image-rendering: pixelated; flex: none; }
+#inspectorBody .ai-note { margin: 0; color: var(--wb-yellow); }
+
+/* the inventory (inspector_items.js): the person beside their slots, the item card, the numbers of the gear */
+#inspectorBody .q0 { --q: #8f8f88; } #inspectorBody .q1 { --q: #d8d5c6; } #inspectorBody .q2 { --q: #6fd45c; } #inspectorBody .q3 { --q: #b98aff; } #inspectorBody .q4 { --q: #ffae2b; }
+#inspectorBody .gear-top { display: grid; grid-template-columns: auto 1fr; gap: 0.5em; margin: 0 0 0.6em; }
+#inspectorBody .gear-face { width: 84px; height: 108px; box-sizing: content-box; background: linear-gradient(#5f8f4a 0 72%, #4a7a38 72%); border: 2px solid var(--wb-dark); border-radius: 6px; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.12); }
+#inspectorBody .slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+#inspectorBody .slot img { max-width: 100%; height: auto; image-rendering: pixelated; }
+#inspectorBody .slot { display: grid; place-items: center; min-width: 0; padding: 0; min-height: 52px; background: var(--wb-dark); border: 2px solid var(--q, var(--wb-line)); border-radius: 6px; box-shadow: none; }
+#inspectorBody .slot.none img { opacity: 0.13; filter: grayscale(1); }
+#inspectorBody .slot.q4 { box-shadow: 0 0 9px rgba(255, 174, 43, 0.75); }
+#inspectorBody .slot:hover, #inspectorBody .slot.on { background: #3a3b33; }
+#inspectorBody .slot.on { outline: 2px solid #fff; outline-offset: 1px; }
+#inspectorBody .gear .pxi { image-rendering: pixelated; }
+#inspectorBody .gear-stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 0.6em; }
+#inspectorBody .gear-box { display: grid; justify-items: center; gap: 1px; background: var(--wb-inner); border: 2px solid var(--wb-dark); border-radius: 6px; padding: 0.25em 0.1em; }
+#inspectorBody .bag { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 0.45em; }
+#inspectorBody .gear-box b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+#inspectorBody .item-card { background: var(--wb-inner); border: 2px solid var(--q); border-radius: 8px; padding: 0.5em; }
+#inspectorBody .item-card dl { background: none; box-shadow: none; padding: 0.4em 0 0; border-radius: 0; }
+#inspectorBody .item-title { display: flex; align-items: center; gap: 0.6em; }
+#inspectorBody .item-title img { background: var(--wb-dark); border-radius: 6px; padding: 2px; }
+#inspectorBody .item-title b, #inspectorBody .item-title span { display: block; }
+#inspectorBody .item-title b { color: var(--q); font-size: var(--fs); }
+#inspectorBody .item-title .quality { color: var(--q); }

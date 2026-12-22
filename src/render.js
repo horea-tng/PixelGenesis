@@ -3,18 +3,21 @@
 // Per-tile hashed noise picks palette shades, slopes get light from the north-west, biome edges
 // and shorelines are dithered (autotiling), forests get canopies, and water shimmers. Phase 2 bakes
 // the living state into the chunks too (season colours, dry grass, snow, ice, floods, fire, ash,
-// lava, young trees) and redraws a chunk when a system marks it; sky.js draws clouds, lightning,
-// night, comets and the animated fire and lava on top.
+// lava, young trees) and redraws a chunk when a system marks it; towns paint their roads into them
+// (sprites_town.js). What stands on the map (buildings, animals, people) is drawn over it sorted from
+// back to front; sky.js draws clouds, lightning, comets and the animated fire and lava on top.
+import { drawTerritory } from './territory_art.js';
 import { oreSprite } from './ore_art.js';
 import { CONFIG } from './config.js';
-import { BIOMES, BIOME, MINERALS } from './data.js';
+import { BIOMES, BIOME, MINERALS, MINERAL } from './data.js';
 import { hash2 } from './rng.js';
 import { noise2 } from './noise.js';
 import { WATER, DIRS, elevKm, dateOf } from './world.js';
 import { latitude } from './worldgen.js';
 import { Sky } from './sky.js';
-import { drawPeople, drawNameplates } from './sprites.js';
-import { drawAnimals } from './sprites_animals.js';
+import { addPeople } from './sprites.js';
+import { addTowns, drawNameplates, paintGround } from './sprites_town.js';
+import { addAnimals } from './sprites_animals.js';
 import { treeLook, treeSprite, treeTones, plantSprite, stamp, spriteCanvas } from './flora_art.js';
 import { drawSeeds } from './seeds.js';
 
@@ -76,6 +79,7 @@ export class Renderer {
     this.hover = null; // { x, y, radius, shape } brush preview
     this.season = -1; // season the cached chunks were drawn for
     this.sky = new Sky(this);
+    this.clock = { now: 0, last: 0, tick: 0, rate: 1, frame: 0 }; // the pace of what moves on the map
   }
 
   setWorld(world) {
@@ -98,7 +102,8 @@ export class Renderer {
   // Tiles in the box changed: their chunks redraw, the minimap updates in place.
   markDirty(x0, y0, x1, y1) {
     const s = this.world.size;
-    x0 = clamp(x0 - 1, 0, s - 1); y0 = clamp(y0 - 5, 0, s - 1); // crowns reach up to 4 tiles above x1 = clamp(x1 + 1, 0, s - 1); y1 = clamp(y1 + 1, 0, s - 1);
+    x0 = clamp(x0 - 1, 0, s - 1); y0 = clamp(y0 - 5, 0, s - 1); // crowns reach up to 4 tiles above
+    x1 = clamp(x1 + 1, 0, s - 1); y1 = clamp(y1 + 1, 0, s - 1);
     for (let cy = Math.floor(y0 / CT); cy <= Math.floor(y1 / CT); cy++) {
       for (let cx = Math.floor(x0 / CT); cx <= Math.floor(x1 / CT); cx++) {
         for (const m of [this.chunks, this.chunksFar]) { const c = m.get(cy * 1024 + cx); if (c) c.dirty = true; }
@@ -128,7 +133,7 @@ export class Renderer {
       for (let cx = cx0; cx <= cx1; cx++) {
         const key = cy * 1024 + cx;
         let c = map.get(key);
-        const needBuild = !c || c.dirty;
+        const needBuild = !c || (c.dirty && now - c.made > CONFIG.CHUNK_REDRAW_MS);
         // build chunks within a time budget; until built, the minimap stands in at low resolution
         if (needBuild && (performance.now() - t0 < CONFIG.FRAME_SIM_BUDGET_MS || this.stats.built < 1)) {
           c = this.buildChunk(cx, cy, c, far);
@@ -149,13 +154,62 @@ export class Renderer {
     this.evict();
     this.stats.cached = this.chunks.size;
     if (scale >= TPX * CONFIG.SHIMMER_MIN_ZOOM && this.mode === 'normal') this.shimmer(camera, now, tx0, ty0, tx1, ty1);
+    if (this.mode === 'normal') drawTerritory(ctx, w, camera); // kingdom lands, WorldBox style
     drawSeeds(ctx, camera, now);
-    drawAnimals(ctx, w, camera, now, tx0, ty0, tx1, ty1, this.selectedAnimalId);
-    drawPeople(ctx, w, camera, now, tx0, ty0, tx1, ty1, this.selectedId);
-    if (scale >= CONFIG.FLORA_MIN_SCALE && this.mode === 'normal') this.drawTreesInFront(ctx, camera, tx0, ty0, tx1, ty1);
-    drawNameplates(ctx, w, camera);
+    const v = this.view(camera, now, tx0, ty0, tx1, ty1);
+    this.drawScene(v);
+    drawNameplates(v);
     if (this.mode === 'normal') this.sky.draw(ctx, camera, now, tx0, ty0, tx1, ty1);
     this.drawHover(camera);
+  }
+
+  // What the drawing of towns, animals and people needs to know about this frame. at: a tile position on
+  // the screen; blit and box: draw in world pixels (8 per tile) on the very grid the chunks are drawn on, so
+  // houses never slide against the ground. now: a clock that runs with the game, up to three times
+  // faster, and stands still in a pause; ease: how far people catch up with their place this frame.
+  view(camera, now, x0, y0, x1, y1) {
+    const w = this.world, ctx = this.ctx, scale = camera.scale(), dpr = camera.dpr, c = this.clock, dt = Math.min(100, Math.max(1, now - c.last));
+    c.rate += ((w.tick - c.tick) * 1000 / CONFIG.TICKS_PER_SECOND / dt - c.rate) * 0.15;
+    c.now += dt * Math.min(3, Math.max(0, c.rate)); c.last = now; c.tick = w.tick; c.frame++;
+    const snap = (v) => Math.floor(v * dpr) / dpr, round = (v) => Math.round(v * dpr) / dpr;
+    const axis = (screen) => { const grid = new Map(); return (p) => { const k = Math.floor(p / CPX); let g = grid.get(k); if (!g) { const a = snap(screen(k * CT)); grid.set(k, (g = [a, (snap(screen((k + 1) * CT)) - a + 1 / dpr) / CPX])); } return round(g[0] + (p - k * CPX) * g[1]); }; };
+    const X = axis((t) => camera.tileToScreen(t, 0)[0]), Y = axis((t) => camera.tileToScreen(0, t)[1]);
+    return {
+      w, ctx, scale, px: scale / TPX, now: c.now, frame: c.frame, ease: 1 - Math.exp(-dt / 1000 * 16 * Math.max(1, c.rate)), x0, y0, x1, y1, far: scale < CONFIG.PERSON_DOT_SCALE, over: [],
+      person: this.selectedId, animal: this.selectedAnimalId, bands: new Map((w.state.bands || []).map((b) => [b.id, b])), eras: new Map((w.state.bands || []).map((b) => [b.id, b.era || 0])), capitals: new Set((w.state.kingdoms || []).map((k) => k.capital)),
+      at: (tx, ty) => camera.tileToScreen(tx, ty),
+      blit: (cv, wx, wy, sx, sy, sw, sh) => { const x = X(wx), y = Y(wy); ctx.drawImage(cv, sx, sy, sw, sh, x, y, X(wx + sw) - x, Y(wy + sh) - y); },
+      box: (wx, wy, bw, bh, color) => { const x = X(wx), y = Y(wy); ctx.fillStyle = color; ctx.fillRect(x, y, Math.max(1 / dpr, X(wx + bw) - x), Math.max(1 / dpr, Y(wy + bh) - y)); },
+    };
+  }
+
+  // Everything that stands on the ground, the nearest last, so houses hide who walks behind them and
+  // trees stand before the houses at their back. Trees are baked into the chunks: the part of a tree in
+  // front of something is drawn again over it, and only that part, so nothing changes around it.
+  drawScene(v) {
+    const items = [];
+    addTowns(items, v); addAnimals(items, v); addPeople(items, v);
+    if (v.scale >= CONFIG.FLORA_MIN_SCALE && this.mode === 'normal') for (let k = items.length - 1; k >= 0; k--) if (items[k].x0 !== undefined && (v.scale >= CONFIG.GRAVE_MIN_SCALE || !items[k].a)) this.treesOver(items, items[k], v); // far out only houses
+    items.sort((a, b) => a.y - b.y);
+    for (const it of items) it.draw();
+    for (const draw of v.over) draw();
+  }
+  treesOver(items, it, v) {
+    const ax = Math.floor(it.x0 * TPX), ay = Math.floor(it.y0 * TPX), bx = Math.ceil(it.x1 * TPX), by = Math.ceil(it.y1 * TPX);
+    for (let y = Math.floor(it.y); y <= it.y1 + 4; y++) for (let x = Math.floor(it.x0 - 2); x <= it.x1 + 2; x++) {
+      const f = this.treeAt(x, y);
+      if (!f || y + f.by / TPX <= it.y) continue;
+      const X = x * TPX + Math.round(f.bx - f.sp.baseX), Y = y * TPX + Math.round(f.by - f.sp.h + 1);
+      const l = Math.max(ax, X), t = Math.max(ay, Y), r = Math.min(bx, X + f.sp.w), b = Math.min(by, Y + f.sp.h);
+      if (r <= l || b <= t) continue;
+      items.push({ y: y + f.by / TPX, draw: () => { v.ctx.globalAlpha = it.a || 1; v.blit(spriteCanvas(f.sp, f.tint), l, t, l - X, t - Y, r - l, b - t); v.ctx.globalAlpha = 1; } });
+    }
+  }
+  // The tree on a tile as it was drawn into its chunk.
+  treeAt(x, y) {
+    if (x < 0 || y < 0) return null;
+    const c = this.chunks.get(Math.floor(y / CT) * 1024 + Math.floor(x / CT));
+    return c?.trees[(y % CT) * CT + (x % CT)] || null;
   }
 
   // Chunks the simulation marked (and every chunk when the season turns) redraw; the stale image
@@ -235,9 +289,9 @@ export class Renderer {
     const d = img.data;
     const x0 = cx * CT, y0 = cy * CT;
     for (let ty = 0; ty < CT; ty++) for (let tx = 0; tx < CT; tx++) this.drawTile(d, x0 + tx, y0 + ty, tx * TPX, ty * TPX);
-    if (this.mode === 'normal') { if (far) this.drawForestTint(d, x0, y0); else this.drawFlora(d, x0, y0); }
+    const c = { canvas, dirty: false, used: performance.now(), made: performance.now(), trees: [] };
+    if (this.mode === 'normal') { paintGround(d, CPX, this.world, x0, y0, far); if (far) this.drawForestTint(d, x0, y0); else this.drawFlora(d, x0, y0, c.trees); }
     canvas.getContext('2d').putImageData(img, 0, 0);
-    const c = { canvas, dirty: false, used: performance.now() };
     (far ? this.chunksFar : this.chunks).set(cy * 1024 + cx, c);
     return c;
   }
@@ -274,7 +328,7 @@ export class Renderer {
     const w = this.world, t = w.tiles, size = w.size;
     if (x < 0 || y < 0 || x >= size || y >= size) return null;
     const i = y * size + x;
-    if (t.height[i] < SEA || t.waterType[i] || t.fire[i] || t.lava[i]) return null;
+    if (t.height[i] < SEA || t.waterType[i] || t.fire[i] || t.lava[i] || t.road[i] || t.building[i] !== -1) return null;
     const chosen = (xx, yy) => {
       const j = yy * size + xx;
       if (xx < 0 || yy < 0 || xx >= size || yy >= size || !t.treeAge[j] || t.height[j] < SEA || t.waterType[j]) return false;
@@ -287,53 +341,22 @@ export class Renderer {
     const age = t.treeAge[i];
     let sp = null;
     if (age && tree) sp = treeSprite(treeLook(t.biome[i], season), age < 3 ? 0 : age < CONFIG.TREE_MATURE_YEARS ? 1 : 2, v, snow);
-    else if (!age && t.resource[i] && t.resourceAmount[i] > 0) sp = oreSprite(t.resource[i] - 1, v); // a deposit: rock with its ore
-    else if (!age && t.vegSpecies[i] !== 255 && t.vegDensity[i] >= 45 && (hs & 255) < 70) sp = plantSprite(t.vegSpecies[i], season, v, snow);
+    else if (!age && t.resource[i] && t.resourceAmount[i] > 0) { // a deposit: rock with its ore; a town levels the mounds of clay between its houses
+      if (t.resource[i] !== MINERAL.clay || !(w.state.bands || []).some((b) => (b.stage || 0) >= 3 && Math.hypot(x - b.campX, y - b.campY) <= b.reach)) sp = oreSprite(t.resource[i] - 1, v);
+    } else if (!age && t.vegSpecies[i] !== 255 && t.vegDensity[i] >= 45 && (hs & 255) < 70) sp = plantSprite(t.vegSpecies[i], season, v, snow);
     return sp ? { sp, bx: 2 + ((hs >>> 20) % 5), by: 5 + ((hs >>> 24) % 3), tint, tree: !!(age && tree) } : null;
   }
 
-  drawFlora(d, x0, y0) {
+  drawFlora(d, x0, y0, trees) {
     const size = this.world.size;
     for (let y = Math.max(0, y0); y <= Math.min(size - 1, y0 + CT + 4); y++) {
       for (let x = Math.max(0, x0 - 2); x <= Math.min(size - 1, x0 + CT + 1); x++) {
         const f = this.floraAt(x, y);
-        if (f) stamp(d, CPX, f.sp, (x - x0) * TPX + f.bx, (y - y0) * TPX + f.by, f.tint);
+        if (!f) continue;
+        stamp(d, CPX, f.sp, (x - x0) * TPX + f.bx, (y - y0) * TPX + f.by, f.tint);
+        if (f.tree && x >= x0 && x < x0 + CT && y < y0 + CT) trees[(y - y0) * CT + x - x0] = f;
       }
     }
-  }
-
-  // People and animals walk among the trees: a tree whose base is lower on the screen than a
-  // creature's feet stands in front of it, so it is drawn again over the creature.
-  drawTreesInFront(ctx, camera, tx0, ty0, tx1, ty1) {
-    const w = this.world, done = new Set(), list = [];
-    const near = (ex, ey) => {
-      const fx = Math.floor(ex), fy = ey;
-      for (let y = Math.floor(fy); y <= Math.floor(fy) + 3; y++) for (let x = fx - 2; x <= fx + 2; x++) {
-        const key = y * w.size + x;
-        if (done.has(key)) continue;
-        const f = this.floraAt(x, y);
-        if (!f || !f.tree || y + f.by / TPX <= fy) continue;
-        if (Math.abs(x + f.bx / TPX - ex) > f.sp.w / TPX / 2 + 0.6) continue; // the crown does not reach the creature
-        done.add(key); list.push([x, y, f]);
-      }
-    };
-    for (const p of w.people || []) if (p.x >= tx0 - 1 && p.x <= tx1 + 1 && p.y >= ty0 - 1 && p.y <= ty1 + 1 && !p.ai.carriedBy) near(p.x, p.y);
-    for (const a of w.animals || []) if (a.alive && a.st !== 'hide' && a.x >= tx0 - 1 && a.x <= tx1 + 1 && a.y >= ty0 - 1 && a.y <= ty1 + 1) near(a.x, a.y);
-    if (!list.length) return;
-    list.sort((a, b) => a[1] + a[2].by / TPX - (b[1] + b[2].by / TPX));
-    // the copy goes exactly where the chunk drew the tree (same snapped chunk origin and scale, same
-    // rounded sprite offset as stamp), so the tree does not jump when someone walks behind it
-    const dpr = camera.dpr, snap = (v) => Math.floor(v * dpr) / dpr;
-    ctx.imageSmoothingEnabled = false;
-    for (const [x, y, f] of list) {
-      const cx = Math.floor(x / CT), cy = Math.floor(y / CT);
-      const [sx, sy] = camera.tileToScreen(cx * CT, cy * CT), [ex, ey] = camera.tileToScreen((cx + 1) * CT, (cy + 1) * CT);
-      const dx = snap(sx), dy = snap(sy), kx = (snap(ex) - dx + 1 / dpr) / CPX, ky = (snap(ey) - dy + 1 / dpr) / CPX;
-      const lx = (x - cx * CT) * TPX + Math.round(f.bx - f.sp.baseX), ly = (y - cy * CT) * TPX + Math.round(f.by - f.sp.h + 1);
-      ctx.globalAlpha = CONFIG.TREE_FRONT_ALPHA; // see-through, so whoever walks behind stays visible
-      ctx.drawImage(spriteCanvas(f.sp, f.tint), dx + lx * kx, dy + ly * ky, f.sp.w * kx, f.sp.h * ky);
-    }
-    ctx.globalAlpha = 1;
   }
 
   drawTile(d, x, y, ox, oy) {
@@ -368,19 +391,19 @@ export class Renderer {
     if (fresh) base = clamp(4 - t.waterDepth[i] * 0.6, 0.5, 4);
     // neighbours for edge dithering: [dx, dy, biome, isWater, isFresh]
     const nb = [];
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    if (CONFIG.TILE_DITHER) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const xx = x + dx, yy = y + dy;
       if (xx < 0 || yy < 0 || xx >= size || yy >= size) continue;
       const j = yy * size + xx;
       nb.push([dx, dy, t.biome[j], t.height[j] < SEA, this.fullFresh(j)]);
     }
     const th = hash2(x, y, 9173), tileNoise = (th & 7) < 2 ? -0.6 : (th & 7) > 5 ? 0.6 : 0;
-    for (let py = 0; py < TPX; py++) {
+    const flat = pal[clamp(Math.round(base + tileNoise * 0.8), 0, 4)]; // one flat colour per tile (WorldBox look)
+    if (!nb.length && !lava && !burning && !ashy && !flood && !snow) for (let py = 0; py < TPX; py++) for (let px = 0; px < TPX; px++) put(px, py, flat);
+    else for (let py = 0; py < TPX; py++) {
       for (let px = 0; px < TPX; px++) {
-        const hs = hash2(x * TPX + px, y * TPX + py, 9173);
-        const noise = tileNoise; // one flat colour per tile (WorldBox look)
-        let c = pal[clamp(Math.round(base + noise * 0.8), 0, 4)];
-        if (!CONFIG.TILE_DITHER) nb.length = 0;
+        const hs = hash2(x * TPX + px, y * TPX + py, 9173), noise = tileNoise;
+        let c = flat;
         for (const [dx, dy, nbBiome, nbSea, nbFresh] of nb) {
           const dist = dx === 1 ? TPX - 1 - px : dx === -1 ? px : dy === 1 ? TPX - 1 - py : py;
           if (dist > 1) continue;

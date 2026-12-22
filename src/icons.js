@@ -26,7 +26,7 @@ class Pix {
     return this;
   }
 }
-const px = () => new Pix();
+export const px = () => new Pix();
 
 // ---- shared pieces ----
 const ground = (q, top = 10) => q.rect(1, top, 12, 1, 'g').rect(1, top + 1, 12, N - top - 2, 'n');
@@ -175,13 +175,16 @@ export function iconURL(id, scale = 2) {
   if (cache.has(key)) return cache.get(key);
   const make = DRAW[id];
   if (!make) return null;
-  const q = make(), pal = q.pal || {}, grid = q.outline().a, cv = document.createElement('canvas');
+  const q = make(), url = pixURL(q, scale, q.pal);
+  cache.set(key, url);
+  return url;
+}
+export function pixURL(q, scale, pal = {}) {
+  const grid = q.outline().a, cv = document.createElement('canvas');
   cv.width = cv.height = N * scale;
   const g = cv.getContext('2d');
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const ch = grid[y][x]; if (ch !== '.') { g.fillStyle = pal[ch] || C[ch]; g.fillRect(x * scale, y * scale, scale, scale); } }
-  const url = cv.toDataURL();
-  cache.set(key, url);
-  return url;
+  return cv.toDataURL();
 }
 export function iconImg(id, scale = 2, className = 'pxi') {
   const url = iconURL(id, scale);

@@ -10,6 +10,12 @@ export const CONFIG = {
   MONTHS_PER_YEAR: 12, // spec section 3: 12 months = 1 year (24 days)
   MONTHS_PER_SEASON: 3, // spec section 3: 3 months per season
   HOURS_PER_DAY: 24, // spec section 3: 1 game hour = 1/24 of a game day (1.25 s at 1x)
+  WORLD_START_HOUR: 7, // a new world opens in the morning, so the first people placed are up and working
+  // people live faster than the calendar (Decision 2026-12-22 Fast history)
+  GROWN_AGE: 18, // the age at which the child pace ends and the adult pace starts
+  CHILD_PACE: 24, // years a child lives per game year: a newborn is an adult in 18 days (9 minutes at 1x; RimWorld speeds childhood up the same way)
+  ADULT_PACE: 5, // years an adult lives per game year: a life of 65 lasts about 10 game years
+  BIRTH_PACE: 12, // pregnancy runs this many times faster, and couples conceive as much more often per day
   BIO_DAYS_PER_GAME_DAY: 365 / 24, // spec section 3: one game day stands for about 15.2 real days of slow biology
   SPEEDS: [0, 1, 3, 10, 50, 200], // spec section 3: pause, 1x, 3x, 10x, 50x, 200x
   FRAME_SIM_BUDGET_MS: 10, // spec section 1: default simulation budget per frame
@@ -23,7 +29,7 @@ export const CONFIG = {
   TILE_PX: 8, // spec section 21: 1 tile = 8x8 px at zoom 1
   CHUNK_TILES: 64, // spec section 21: map cached in 64x64-tile chunk canvases
   CHUNK_CACHE_MAX: 72, // spec section 21: LRU chunk cache; 72 chunks of 512x512 px is about 72 MB, enough for a 1080p screen at zoom 1
-  CHUNKS_BUILT_PER_FRAME: 3, // keeps a frame under budget while chunks are first drawn; the minimap stands in meanwhile
+  CHUNK_REDRAW_MS: 350, // a chunk that keeps changing (a town being built) is drawn anew at most this often
   ZOOM_MIN: 0.1, // abstraction: spec says 1x-16x, but seeing a whole 512 or 1024 map on one screen needs zooming out (Decision 002)
   ZOOM_MAX: 16, // spec section 21
   ZOOM_STEP: 1.2, // zoom factor per wheel notch
@@ -208,6 +214,7 @@ export const CONFIG = {
   POWER_TIP_MS: 2500, // how long the picked power's description stays on screen
   DEMO_WORLD_SIZE: 128, // the live world behind the main menu
   DEMO_ZOOM: 2.2, // how close the menu camera flies over it
+  DEMO_DRIFT: 6, // how far, in tiles, it drifts around the village there
   DEMO_SPEED: 4, // and how fast its time runs
   TREE_FRONT_ALPHA: 0.55, // a tree standing in front of someone is drawn this opaque over them (they show through the crown)
   TREE_SHOW_SHARE: 0.72, // share of tiles with a tree that show one (the rest are the gaps between crowns); fixed per tile so trees never jump
@@ -240,11 +247,17 @@ export const CONFIG = {
   // ---- People and bands (sections 6-12, phases 4 and 5) ----
   SPATIAL_CELL_TILES: 16, // spec section 1: spatial hash cells of 16 tiles for neighbour queries
   THINK_EVERY: 5, // people run their AI step every 5 ticks (4 times a second at 1x)
-  THINK_SPREAD_TICKS: 5, // first AI steps are spread over this many ticks so a tribe does not think in one tick
-  PATH_NODE_CAP: 5000, // spec section 1: A* gives up after this many nodes and the person picks another task
+  PATH_NODE_CAP: 6000, // A* gives up after this many tiles and the person picks another task
+  NO_WAY_PAUSE: 60, // ticks a person who found no way somewhere waits before trying something else
+  PATH_GUESS: 0.85, // weight of the straight-line guess: a little under 1, so people find the road that runs beside their way
+  ROAD_COST: 0.6, // a road tile counts as this much of a step: people keep to the roads
+  WALL_COST: 40, // over the town wall instead of through a gate: only when there is no other way
+  HOUSE_COST: 7, // walking through a yard or a building counts as this many steps: they go round
+  ROAD_SPEED: 1.25, // walking speed on a road (WorldBox: roads speed people up)
+  WALK_SPREAD: 0.6, // width, in tiles, over which people spread across a road instead of walking in single file
   SWIM_SEA_DEPTH: 6, // sea this close to sea level can be swum along the shore when no dry path exists
-  WALK_TILES_PER_TICK: 0.2, // 4 tiles a second at 1x, 5 tiles per game hour: the foraging range is a two hours' walk, as for real foragers
-  WORK_SCORE: 30, // score of food work when the store is empty; needs and fun compete with it
+  WALK_TILES_PER_TICK: 0.16, // 3.2 tiles a second at 1x, 4 tiles per game hour: a brisk walk on the screen, not a run
+  WORK_SCORE: 50, // score of food work when the store is empty: it beats chat and play, as hunger would
   AI_NOISE: 3, // random score added to each task so people do not all pick the same thing at once
   TASK_TIMEOUT_HOURS: 16, // a task still walking after this many game hours is dropped (80 tiles of walking)
   LOG_MAX: 60, // life log lines kept per living person
@@ -279,6 +292,8 @@ export const CONFIG = {
   DEHYDRATION_DEATH_DAYS: 1.5, // abstraction: a game day and a half without water kills (needs run on the game-day clock)
   DEHYDRATION_DAMAGE_PER_HOUR: 2, // health lost per hour of empty thirst
   CLOTHES_C: 8, // hides and furs make air 8 C colder feel comfortable
+  CLOTHES_ERA_C: 0.8, // ...and the cloth, wool and coats of each later era this much more
+  BOOTS_C: 2, // dry feet are worth this much
   COMFORT_LOW_C: 14, // felt temperature under which a person starts losing warmth
   HOT_THIRST_C: 28, // over this air temperature people sweat and thirst grows 40% faster
   COMFORT_HIGH_C: 36, // air temperature over which a person starts overheating (shade and rest handle less)
@@ -296,7 +311,7 @@ export const CONFIG = {
   STRAIN_IMMUNITY_LOSS: 0.04, // daily chance immunity to colds and flu fades (new strains): about one bout a year, as for real adults
   DISEASE_MORTALITY_MUL: 1, // multiplier on the disease table death rates (balance knob)
   CARE_MORTALITY_MUL: 0.6, // nursing care cuts the death rate of an illness by 40%
-  SILER: { a1: 0.12, b1: 1.1, a2: 0.005, a3: 0.0001, b3: 0.09 }, // background yearly hazard, Siler model fitted to forager life tables (Gurven and Kaplan 2007), lowered where diseases and hunger are simulated
+  SILER: { a1: 0.06, b1: 1.1, a2: 0.002, a3: 0.0001, b3: 0.088 }, // background yearly hazard (Siler model); lower than for real foragers (0.12, 0.005), so most children grow up and towns grow
   WEAK_HEART_DEATH: 0.002, // daily death chance from the weak heart condition after 30
   INBREEDING_MORTALITY: 4, // hazard multiplier 1 + 4f: a child of first cousins (f = 1/16) has 25% higher mortality
   WEANING_YEARS: 2.5, // foragers wean at about 2-3 years
@@ -305,7 +320,11 @@ export const CONFIG = {
   FAT_FOR_FERTILITY: 17, // Frisch: about 17% body fat for menarche, ovulation fades below it
   LEAN_TIMES_FERTILITY: 0.4, // conception multiplier while the band store holds less than LEAN_STORE_DAYS of food (stress and hunger lower fertility)
   LEAN_STORE_DAYS: 6, // a winter's food: below it a band has fewer children, so it does not outgrow its lean season
-  AMENORRHEA_FACTOR: 0.05, // nursing suppresses ovulation: forager birth spacing is about 3-4 years
+  AMENORRHEA_FACTOR: 0.45, // nursing suppresses ovulation (0.05 for real foragers); raised so babies come a few days apart and towns fill quickly
+  NO_HOME_FERTILITY: 0.3, // couples of a town without a house of their own mostly wait for one
+  PEOPLE_SOFT_CAP: 2500, // births fade out as the world nears this many people, so the game stays smooth
+  CHILD_FED_LEAN: 0.92, // a fed child keeps at least this share of the lean mass of its age, however fast it grows
+  CHILD_FED_FAT: 0.16, // ...and this much fat per kg of lean mass
   TWIN_CHANCE: 0.012, // about 1.2% of births are twins
   IDENTICAL_TWIN_SHARE: 0.3, // about a third of twins are identical
   MATERNAL_DEATH: 0.01, // premodern maternal deaths: about 1-1.5% per birth
@@ -316,6 +335,8 @@ export const CONFIG = {
   NEED_MOOD_SCALE: 0.4, // mood points per need weight point at an empty or full need
   MOODLET_STACK_MAX: 3, // a repeated moodlet stacks up to 3 times with diminishing effect
   EMOTE_TICKS: 60, // an emote shows for 3 seconds at 1x
+  BUBBLE_SHARE: 0.35, // share of remarks that show a bubble, so a full square stays readable
+  BUBBLE_CROWD: 30, // in a town with more people than this the share shrinks with its size
   BUBBLE_TICKS: 50, // a speech bubble shows for 2.5 seconds at 1x
   STRESS_MOOD: 35, // stress builds under this mood and fades over it
   BREAK_STRESS: 70, // mental breaks can happen over this stress
@@ -325,13 +346,15 @@ export const CONFIG = {
   INSPIRATION_MOOD: 80, // inspiration can strike over this mood
   INSPIRATION_CHANCE: 0.01, // inspiration chance per game hour of high mood
   // work and the AI (section 11)
-  SLEEP_HOUR: 21, // people go to sleep around 21:00 (chronotype shifts it by up to 2 hours)
-  WAKE_HOUR: 6, // and wake around 6:00
+  SLEEP_HOUR: 22, // people go to sleep around 22:00 on their own clock
+  WAKE_HOUR: 5, // and wake around 5:00
+  SLEEP_SPREAD: 9, // hours by which people's nights differ: the map is always in daylight, so a town never goes empty at once
   THREAT_RADIUS: 4, // fire or lava this close makes a person flee
   EXPLORE_RANGE: 25, // explorers roam up to this many tiles from camp
   SOCIAL_RADIUS: 20, // people look for company within this many tiles
   LEISURE_RANGE: 20, // talk, play and lessons happen within this many tiles of camp
   CHASE_TIMEOUT_HOURS: 3, // a person walking after someone gives up after this many game hours
+  PACKED_KCAL: 2200, // food someone puts in the bag after a meal while the store is well filled (about a day of it): the next meal is eaten where they work
   MEAL_SHARE: 0.5, // a meal is half of daily energy needs (two big meals a day)
   FORAGE_HOURS: 6, // hours of gathering per foraging trip (one long trip a day, as foragers do)
   FISH_HOURS: 6, // hours per fishing trip
@@ -344,10 +367,10 @@ export const CONFIG = {
   POISON_CHANCE: 0.02, // chance per trip an unskilled forager eats a poison plant where they grow
   STORE_TARGET_DAYS: 3, // a band forages hard until its store holds this many days of food
   BAND_KCAL_PER_HEAD_DAY: 2500, // what a band eats per member and game day, children and adults together (measured: about 2,500)
-  AUTUMN_STORE_MUL: 5, // in autumn bands lay up five times as much for the winter (nuts, dried berries, roots): a winter is six days
+  STORE_SEASON_MUL: [3, 2, 1, 5], // that many times the target in winter, spring, summer and autumn: a winter is six days and the first harvest ripens a week later
   WINTER_SPOIL_MUL: 0.4, // food keeps better in the cold
   YOUNG_LEARNING: 1.5, // children and teens learn skills 50% faster
-  SKILL_XP_RATE: 0.08, // skill points per hour of practice at level 0 (a year of daily foraging gives about level 4)
+  SKILL_XP_RATE: 0.3, // skill points per hour of practice at level 0 (raised with the life clock: a working life is about ten game years)
   TEACH_XP: 0.3, // skill points a lesson gives a child at level 0
   // bands (section 12, Stone era)
   CAMP_RADIUS: 3, // tiles around the fire people sleep and gather in
@@ -365,32 +388,52 @@ export const CONFIG = {
   MIGRATE_POOR_DAYS: 3, // poor days before the band looks for a new camp
   MIGRATE_MIN_DAYS: 12, // a band moves at most twice a year
   MIGRATE_RADIUS: 50, // how far a band looks for a new camp
-  SETTLE_DAYS: 24, // a band that stays a year in one place without going hungry settles (section 12)
-  SETTLE_MIN_PEOPLE: 8, // too few people do not found a village
-  TOWN_SPLIT_SIZE: 160, // a settled town sends colonists only once it is crowded
-  TOWN_BUILDERS_PER_SITE: 12, // one more building site at once per this many people
+  SETTLE_MIN_PEOPLE: 2, // two people are enough to found a village (WorldBox)
+  SETTLE_HOURS: 2, // hours a band gathers at its fire before it settles and starts to build
+  SETTLER_KCAL: 30000, // provisions each person placed by the player brings (about twelve days of food)
+  SETTLER_WOOD: 8, // timber each of them brings
+  STAGE_PEOPLE: [0, 0, 12, 35, 90, 200, 350], // people a camp, hamlet, village, town, city, great city and metropolis need
+  HAMLET_HOMES: 3, // homes that turn a camp into a hamlet
+  PLAN_HOURS: 2, // a town plans new sites every this many hours
+  TOWN_PLANS_AT_ONCE: 3, // most sites one planning round starts
+  TOWN_PEOPLE_PER_SITE: 7, // one more building site at once per this many people
+  TOWN_SITES_MAX: 14, // most sites open at once in a town
+  BUILD_PACE: 8, // building work done per hour, times the hours in the building table
+  REBUILD_SHARE: 0.6, // rebuilding a home where it stands takes this share of building it anew
+  BUILDER_SHARE: 0.22, // share of a town's adults who are builders by trade
+  SITE_SPREAD: 14, // workers pick different sites: a random detour of up to this many tiles
+  PLAZA_RADIUS: 3.2, // tiles of open square around the town's fire
+  WALL_STEP: 3, // a town wall moves outward in steps of this many tiles
+  TOWN_SCATTER: 4.5, // how loosely houses are scattered (tiles of random preference); 0 packs them in rings
+  TOWN_TREE_SHARE: 0.3, // share of the trees a town leaves standing between its houses (half of it from the industrial age)
+  ROAD_NODE_CAP: 1500, // tiles searched for a way from a new door to a road
+  ROAD_LINK_CAP: 16000, // tiles searched for a road to another town
+  ROAD_LINK_REACH: 90, // towns of one kingdom this close are joined by a road
+  ROAD_LINK_DAYS: 4, // days between two such roads from one town
   TOWN_PEOPLE_PER_FIELD: 4, // the planner keeps one 3x3 field per this many people
-  TOWN_LAYOUT: 'organic', // 'organic': houses cluster around the plaza with winding roads (WorldBox); 'grid': straight streets and blocks
-  TOWN_BLOCK: 8, // with the grid layout, streets run every this many tiles (7-tile blocks between them, the plaza in the middle one)
-  TOWN_BLOCKS_MAX: 9, // a town grows at most this many blocks out from its plaza
-  TOWN_HOME_MIX: 0.35, // share of new homes built in the style before the newest, so streets stay varied
-  TOWN_SPLIT_PER_ERA: 100, // ...and this many more people for each era it has reached (cities grow big before they send colonists)
-  TOWN_SKIP_DAYS: 48, // a mine or dock with no rock or shore close by is tried again after this many days
-  METROPOLIS_PEOPLE: 600, // people a town needs, in the industrial era or later, to be a metropolis
-  KNOW_PER_PERSON_DAY: 1, // knowledge points each townsperson adds per game day (schools, libraries, universities add more)
-  ERA_KNOW: [6000, 18000, 40000, 80000, 150000, 260000, 420000, 650000], // knowledge a town needs to enter bronze, iron, classical, medieval, renaissance, industrial, modern and contemporary
+  COLONY_FROM: 60, // a town of this many people starts to send colonists
+  COLONY_DAYS: 12, // days between two groups of colonists from one town
+  COLONY_PEOPLE: 10, // people in such a group
+  COLONY_RADIUS: 80, // they look for land this far from home
+  COLONY_GAP: 42, // and at least this far from every other town
+  COLONY_FROST: 0.25, // land counts for this much less per degree its winter nights are too cold for people by a fire
+  TRAVEL_KCAL: 5000, // food each of them carries for the road, two days of it
+  TOWN_SKIP_DAYS: 10, // a mine or dock with no rock or shore close by, or a home with no room to grow, is tried again after this many days
+  KNOW_PER_PERSON_DAY: 3, // knowledge points each townsperson adds per game day (schools, libraries and universities add more)
+  ERA_KNOW: [250, 750, 1800, 4300, 9000, 19000, 37000, 62000], // knowledge a town needs to enter bronze, iron, classical, medieval, renaissance, industrial, modern and contemporary
   ERA_FARM_MUL: 0.35, // each era adds this share to field harvests (plough, crop rotation, machines, fertiliser)
   ERA_BUILD_MUL: 0.15, // each era adds this share to building speed (tools, cranes, machines)
   MILL_BONUS: 0.15, // each windmill (two at most) adds this share to every harvest
   DOCK_KCAL_DAY: 20000, // fish a dock lands per game day (feeds about eight people)
-  TOWN_PATH_CAP: 3000, // node cap of the dry-land path check from the plaza to a new building
-  FIELD_KCAL: 200000, // kcal a fully grown 3x3 field gives at harvest (about 4 people for a year)
-  CROP_GROW_DAYS: 10, // good growing days a crop needs to ripen fully (spring and summer have 12)
+  FIELD_KCAL: 90000, // kcal a ripe 3x3 field gives at harvest; a warm year brings three or four harvests
+  CROP_GROW_DAYS: 4, // good growing days a crop needs to ripen, so you see fields go from green to gold
   CROP_MIN_C: 6, // day temperature under which crops do not grow
+  CROP_FROST_C: -3, // colder days kill a standing crop
   CROP_SOIL_WATER: 35, // soil water at which crops grow at full speed
   GRANARY_SPOIL_MUL: 0.3, // a granary keeps the store: spoilage times this
-  RUIN_DAYS: 240, // buildings of a vanished band decay to nothing in about 10 years
-  FARM_SCORE: 45, // sowing and harvest cannot wait: they beat foraging
+  RUIN_DAYS: 48, // buildings of a vanished town decay to nothing in about two years
+  FARM_SCORE: 45, // sowing and harvest cannot wait: they beat foraging (up to twice this when the store is empty)
+  BUILD_SCORE: 20, // building beats gathering once a few days of food are stored
   CHOP_HOURS: 2, // hours of one woodcutting shift
   CHOP_WORK: 3, // axe hours (more with a tool and skill) to fell a grown tree
   CHOP_MIN_AGE: 4, // trees younger than this many years are left to grow
@@ -406,7 +449,13 @@ export const CONFIG = {
   BUILD_HOURS: 3, // hours of one building or farming shift
   BAND_SPLIT_SIZE: 35, // forager bands are about 25-50 people; past 35 one splits so camps spread over the land
   BAND_MIN_SPLIT: 8, // the smallest group that leaves to found a band
-  STRANGER_CHANCE: 0.03, // daily chance a wanderer from beyond the map joins a band (about every year and a half): new blood for small worlds
+  STRANGER_CHANCE: 0.05, // daily chance a wanderer joins a camp
+  NEWCOMER_CHANCE: 0.7, // daily chance a wanderer comes to live in a young town (new blood: a village founded by one couple needs it)
+  NEWCOMERS_UNTIL: 45, // towns bigger than this no longer draw them
+  NEWCOMER_FOOD_DAYS: 5, // nor do towns with less food than this in store
+  RELIEF_BELOW_DAYS: 3, // a town with less food than this gets help from the fullest granary of its kingdom
+  RELIEF_DAYS: 5, // days of food such a help brings at most
+  RELIEF_KEEP_DAYS: 8, // the helper keeps at least this many days for itself
   MAX_GRAVES: 400, // graves kept on the map
   // social life (section 10)
   REL_MAX: 60, // relationships kept per person (kin are never dropped)
@@ -414,7 +463,7 @@ export const CONFIG = {
   FLIRT_ATTRACTION: 45, // attraction needed to flirt
   FLIRT_ROMANCE: 8, // romance a successful flirt adds
   ROMANCE_MIN_ATTRACTION: 35, // a single only courts someone at least this attractive (both ways)
-  ROMANCE_PER_DAY: 4, // romance gained per day of courting at attraction 50 (marriage in about a year)
+  ROMANCE_PER_DAY: 60, // romance gained per day of courting at attraction 50 (marriage in a few days, on the life clock)
   MATE_SEARCH_RADIUS: 60, // singles look for partners this far, so bands marry into each other
   MAX_AGE_GAP: 15, // largest age gap between partners
   MARRY_OPINION: 10, // the partner's opinion needed to accept a proposal
@@ -430,6 +479,8 @@ export const CONFIG = {
 
   PERSON_DOT_SCALE: 6, // under this many screen px per tile people are drawn as dots
   ICON_MIN_SCALE: 16, // emotes and speech icons show from this zoom
+  GRAVE_DAYS: 48, // a grave can be seen for two years, then the grass covers it
+  GRAVES_PER_TOWN: 12, // and a churchyard holds this many
   GRAVE_MIN_SCALE: 12, // graves show from this zoom
 
   FOREST_TREE_SHARE: 0.2, // the plant-trees brush keeps biomes with at least this tree share and turns open land into forest
@@ -563,4 +614,60 @@ export const CONFIG = {
   AUTOSAVE_MINUTES: 5, // spec section 23: autosave every 5 real minutes
   SAVE_FORMAT_VERSION: 2, // spec section 23: every save stores a format version (2: phase 2 tile fields and world state)
   THUMBNAIL_PX: 96, // save slot minimap thumbnail size
+
+  // ---- kingdoms, territory, armies and war (src/kingdoms.js) ----
+  KINGDOM_JOIN_RADIUS: 70, // a newly settled town joins the kingdom of a settled town of its culture this close (its mother town)
+  COLONY_KNOW_SHARE: 0.8, // colonists bring this share of their mother town's knowledge, and its era
+  TERR_BASE: 10, // tiles every town claims around its plaza
+  TERR_PER_STAGE: 4, // more per stage (hamlet, village, town, city...)
+  TERR_PER_SQRT_POP: 2, // and more with the square root of its people
+  WAR_MIN_PEOPLE: 30, // a kingdom smaller than this does not go to war
+  WAR_CHANCE_PER_DAY: 0.03, // chance a day that neighbours with a long shared border go to war
+  WAR_BORDER_FULL: 25, // border tiles at which that chance is full
+  WAR_KIN_MUL: 0.35, // kingdoms of one culture quarrel less
+  WAR_MIN_DAYS: 8, // a war lasts at least this many days (a third of a year; history runs fast, Decision 2026-12-22)
+  PEACE_CHANCE_PER_DAY: 0.08, // chance a day after that it ends in peace
+  TRUCE_DAYS: 16, // days of peace before the same pair can fight again
+  ARMY_MIN_AGE: 16, // youngest man who can be drafted
+  ARMY_MAX_AGE: 45, // oldest
+  ARMY_SHARE: 0.25, // share of a town's people drafted in a war (half march, half guard home)
+  ARMY_RATION_DAYS: 4, // days of food a marching soldier carries from his town's store
+  ARMY_REACH: 90, // a town marches only on enemy towns this close
+  ARMY_SIGHT: 7, // tiles a soldier sees enemies at
+  BATTLE_HIT: 0.45, // chance an hour that a soldier wounds the enemy he is fighting
+  BATTLE_KILL: 0.25, // chance a wound kills outright
+  SIEGE_RADIUS: 8, // the plaza area that must be held
+  SIEGE_MIN_SOLDIERS: 3, // attackers needed to hold it
+  SIEGE_ODDS: 2, // attackers must outnumber the defenders on the plaza this many times
+  SIEGE_HOURS: 6, // hours the plaza is held so before the town falls
+  SIEGE_REST_DAYS: 4, // days a taken town cannot change hands again
+  // ---- Items (section 13) ----
+  SMITH_SHARE: 0.04, // share of a town's adults who work at its smithy or factory (one at least)
+  GUARD_SHARE: 0.06, // share of its adults who walk the streets in arms (a WorldBox town has its warriors too)
+  FORGE_SCORE: 34, // how much a smith wants to be at the anvil while something is lacking: more than building
+  PATROL_SCORE: 26, // how much a guard wants to walk his rounds: less than food work in a shortage
+  FORGE_HOURS: 2.5, // hours of one shift at the anvil
+  FORGE_XP: 6, // practice a smith gets from one shift (hours of ordinary work): a master in about two years
+  FORGE_ITEMS: 8, // things a smith makes in one shift
+  FACTORY_ITEMS: 40, // ...and a worker in a factory
+  METAL_PEDDLER: 0.04, // metal per person and day a town gets from peddlers, so one without ore can arm itself too
+  METAL_MARKET: 0.1, // ...more with a market
+  METAL_MINE: 0.15, // ...and with a mine
+  METAL_KEEP: 3, // metal per person a town keeps in store
+  LEGEND_SHARE: 0.04, // share of masterly arms and jewels that turn out legendary (three times as many from an inspired maker)
+  LEGEND_FAME: 15, // a weapon earns a name with this many animals killed
+  FAME_PERSON: 3, // ...an enemy killed counts as this many
+  ARMORY_SPARE: 0.1, // arms, shields, helmets and armour a town keeps ready for its soldiers, per person
+  ARMORY_MAX: 0.6, // things kept in the town's store per person; the poorest are melted down first
+  ITEM_USES: 60, // times a stone tool or weapon can be used before it breaks; better materials last longer
+  BLOW_NORM: 1.2, // the blow of a stone spear: BATTLE_HIT and BATTLE_KILL are given for it
+  FIST: 0.6, // ...and the blow of bare hands
+  GUARD_MAX: 0.8, // most of a blow that shield and armour can stop
+  HUNT_SCORE: 18, // how much a hunter wants to go after game when the store is full
+  HUNT_ARMS: 0.25, // a weapon as good as a stone spear adds this share to a hunter's odds, the best twice as much
+  HUNT_SHOT_RANGE: 5, // tiles from which a hunter shoots with a bow or a gun
+  SHOT_TICKS: 7, // ticks an arrow or a bullet is seen in flight
+  TERRITORY_FILL_ALPHA: 0.5, // how strongly a kingdom's land is washed in its colour
+  TERRITORY_NEAR_ALPHA: 0.12, // ...and close up, where the grass, roads and houses matter more
+  TERRITORY_EDGE_ALPHA: 0.75, // its border line
 };

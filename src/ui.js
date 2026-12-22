@@ -6,7 +6,7 @@ import { renderAnimal, renderPhylogeny } from './inspector_animal.js';
 import { renderPerson } from './inspector_person.js';
 import { TABS } from './tabs.js';
 import { animalSprite } from './sprite_art.js';
-import { BUILDINGS } from './town.js';
+import { BUILDINGS, indoors } from './town.js';
 
 // A creature button shows the animal's own sprite (sprite_art.js), like WorldBox.
 const creatureIcon = (k) => {
@@ -236,7 +236,7 @@ export class UI {
     $('effective').textContent = want && g.effectiveSpeed < want * CONFIG.SLOW_WARNING_SHARE ? t('top.effective', { n: g.effectiveSpeed.toFixed(g.effectiveSpeed < 10 ? 1 : 0) }) : '';
     const n = g.world.people ? g.world.people.length : 0;
     if ($('pop').dataset.n !== String(n)) { $('pop').dataset.n = n; $('pop').title = t('top.pop', { n }); $('pop').textContent = n.toLocaleString(getLanguage()); }
-    if ((this.personId || this.animalId) && now - (this.lastPerson || 0) > 1000) { this.lastPerson = now; this.renderInspector(); }
+    if ((this.personId || this.animalId) && now - (this.lastPerson || 0) > 1000 && !$('inspector').matches(':active')) { this.lastPerson = now; this.renderInspector(); } // not while a button in it is held down
     const w = g.world;
     $('statBeasts').textContent = (w.animals ? w.animals.filter((a) => a.alive !== false).length : 0).toLocaleString(getLanguage());
     if (!this.lastDeaths || now - this.lastDeaths > 2000) { // counting the dead walks the registry: every 2 s is plenty
@@ -273,13 +273,14 @@ export class UI {
   }
 
   // ---------- inspector ----------
-  // A click picks the nearest person within a tile and a half, else the tile.
-  inspect(x, y) {
+  // A click picks the nearest person or animal it touches, else the tile. People are drawn a good tile tall above
+  // their feet; who is inside a house is not seen, so anyone outside comes first.
+  inspect(x, y, fx = x + 0.5, fy = y + 0.5) {
     const w = this.game.world;
-    let best = null, bestD = 1.6;
-    for (const p of w?.people || []) { const d = Math.hypot(p.x - (x + 0.5), p.y - (y + 0.5)) + (p.ai.carriedBy ? 0.5 : 0); if (d < bestD) { bestD = d; best = p; } }
+    let best = null, bestD = 1.4;
+    for (const p of w?.people || []) { const d = Math.hypot(p.x - fx, p.y - 0.55 - fy) + (p.ai.carriedBy ? 0.5 : 0) + (indoors(w, p) ? 0.8 : 0); if (d < bestD) { bestD = d; best = p; } }
     if (best) return this.selectPerson(best.id);
-    for (const a of w?.animals || []) { const d = Math.hypot(a.x - (x + 0.5), a.y - (y + 0.5)); if (a.alive && a.st !== 'hide' && d < bestD) { bestD = d; best = a; } }
+    for (const a of w?.animals || []) { const d = Math.hypot(a.x - fx, a.y - 0.3 - fy); if (a.alive && a.st !== 'hide' && d < bestD) { bestD = d; best = a; } }
     if (best) return this.selectAnimal(best.id);
     this.personId = null; this.game.renderer.selectedId = null; this.animalId = null; this.game.renderer.selectedAnimalId = null;
     this.inspected = [x, y]; this.renderInspector();
