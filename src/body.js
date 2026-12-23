@@ -11,7 +11,7 @@ import { airTemp } from './climate.js';
 import { heightPotential, expr, conditions } from './genetics.js';
 import { ageOf, lifePace, stageOf, raceOf, kill, near, alive, person, createPerson, addLog, inbreeding, tileOf, TICKS_PER_YEAR } from './entities.js';
 import { addMoodlet, emote } from './mind.js';
-import { bandOf, joinBand, ceremony } from './settlement.js';
+import { bandOf, placeOf, joinBand, ceremony } from './settlement.js';
 import { addSecret } from './social.js';
 
 const DISEASE = Object.fromEntries(DISEASES.map((d) => [d.id, d]));
@@ -102,6 +102,15 @@ export function injure(w, p, part, type, sev, rng, bus) {
   addLog(w, p, 'injured', { part, type });
 }
 
+// A blow from a disaster: a wound anywhere, and death at once when the body cannot take it.
+export function hurt(w, p, sev, type, cause, bus) {
+  if (!p.alive) return;
+  injure(w, p, w.rng.pick(['head', 'torso', 'armL', 'armR', 'legL', 'legR']), type, sev, w.rng, bus);
+  p.hurt = w.tick;
+  p.health = healthOf(p);
+  if (p.health <= 0) kill(w, p, cause, null, bus);
+}
+
 export function infect(w, p, id, bus) {
   const b = p.body;
   if (b.immune.includes(id) || b.ill.some((d) => d.id === id)) return false;
@@ -135,12 +144,13 @@ export function bodyHour(w, p, rng, bus, hour) {
   b.hygiene = Math.max(0, b.hygiene - 100 * H / NEEDS_DECAY.hygiene);
   if (b.thirst <= 0) { b.zeroThirst += H; b.damage.thirst += CONFIG.DEHYDRATION_DAMAGE_PER_HOUR; } else { b.zeroThirst = Math.max(0, b.zeroThirst - H); b.damage.thirst = Math.max(0, b.damage.thirst - 2); }
   // body heat
-  const band = bandOf(w, p), air = airTemp(w, i, w.tick);
+  const band = bandOf(w, p), at = placeOf(w, p), air = airTemp(w, i, w.tick);
   const own = CONFIG.CLOTHES_C + (band?.era || 0) * CONFIG.CLOTHES_ERA_C + (p.gear.boots ? CONFIG.BOOTS_C : 0) + (expr(p.genome, 'coldTolerance') - 0.5) * 8 + Math.min(4, fatPct(b) / 8); // what they wear and what they are made of
   let feel = air + own;
   const home = homeWarmth(w, p);
   if (home !== null) feel += home; // a hearth inside walls
-  else if (band && band.fire && Math.hypot(p.x - band.campX, p.y - band.campY) <= CONFIG.FIRE_RADIUS) feel += CONFIG.FIRE_WARMTH + band.shelter * CONFIG.SHELTER_WARMTH;
+  else if (at && at.fire && Math.hypot(p.x - at.campX, p.y - at.campY) <= CONFIG.FIRE_RADIUS) feel += CONFIG.FIRE_WARMTH + at.shelter * CONFIG.SHELTER_WARMTH;
+  else if (p.trek || p.soldier?.f) feel += CONFIG.FIRE_WARMTH; // camp fires by the road and behind the line
   if (t.snow[i] > 40) feel -= 3;
   const hot = air + (expr(p.genome, 'heatTolerance') - 0.5) * -8;
   b.feel = feel;
@@ -155,6 +165,8 @@ export function bodyHour(w, p, rng, bus, hour) {
   // hazards on the tile
   if (t.lava[i]) return kill(w, p, 'lava', null, bus);
   if (t.fire[i]) { injure(w, p, 'torso', 'burn', rng.range(20, 50), rng, bus); emote(p, 'fear'); if (b.injuries.filter((x) => x.type === 'burn').length > 3) return kill(w, p, 'fire', null, bus); }
+  if (t.radiation[i] > CONFIG.RADIATION_SHOWS && rng.chance(t.radiation[i] / 255 * CONFIG.RADIATION_HARM)) { hurt(w, p, rng.range(...CONFIG.RADIATION_HURTS), 'poison', 'radiation', bus); if (!p.alive) return; }
+  if (t.flood[i] > CONFIG.FLOOD_DROWNS && !t.road[i] && rng.chance(CONFIG.FLOOD_DROWN_CHANCE * (1.5 - expr(p.genome, 'swimming')))) return kill(w, p, 'drowning', null, bus);
   if (t.waterType[i] !== WATER.NONE && t.waterDepth[i] > CONFIG.WADE_DEPTH && !t.ice[i] && !t.road[i] && rng.chance(CONFIG.DROWN_CHANCE_PER_HOUR * (1.5 - expr(p.genome, 'swimming')))) return kill(w, p, 'drowning', null, bus);
   // injuries bleed
   let bleed = 0;

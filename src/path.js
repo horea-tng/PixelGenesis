@@ -68,16 +68,78 @@ export function findPath(w, sx, sy, tx, ty, cap = CONFIG.PATH_NODE_CAP, swim = f
   const s = w.size, t = w.tiles, start = (sy | 0) * s + (sx | 0), goal = (ty | 0) * s + (tx | 0);
   if (start === goal) return [goal]; // step to the tile centre
   if (!walkable(w, goal) && !(swim && swimmable(w, goal))) return null;
-  const gx = goal % s, gy = (goal / s) | 0, from = t.building[start], to = t.building[goal];
-  const cost = (i) => {
+  const path = search(w, start, (i) => i === goal, stepCost(w, start, goal, swim), cap, guess(s, goal));
+  return path && straighten(w, path, start);
+}
+// What a step costs on foot, from the house one is in to the one one goes to.
+function stepCost(w, start, goal, swim = false) {
+  const t = w.tiles, from = t.building[start], to = t.building[goal];
+  return (i) => {
     const dry = walkable(w, i);
     if (!dry && !(swim && swimmable(w, i))) return Infinity;
     const b = t.building[i];
-    return (t.road[i] === 3 ? CONFIG.WALL_COST : t.road[i] ? CONFIG.ROAD_COST : t.waterType[i] !== WATER.NONE ? (dry ? 3 : 6) : b > 0 && b !== from && b !== to ? CONFIG.HOUSE_COST : 1) + (t.fire[i] ? 20 : 0);
+    return (t.road[i] === 3 && i !== goal ? CONFIG.WALL_COST : t.road[i] ? CONFIG.ROAD_COST : t.waterType[i] !== WATER.NONE ? (dry ? 3 : 6) : b > 0 && b !== from && b !== to ? CONFIG.HOUSE_COST : 1) + (t.fire[i] ? 20 : 0);
   };
-  const h = (i) => { const dx = Math.abs(i % s - gx), dy = Math.abs(((i / s) | 0) - gy); return (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)) * CONFIG.PATH_GUESS; };
-  const path = search(w, start, (i) => i === goal, cost, cap, h);
-  return path && straighten(w, path, start);
+}
+const guess = (s, goal) => { const gx = goal % s, gy = (goal / s) | 0; return (i) => { const dx = Math.abs(i % s - gx), dy = Math.abs(((i / s) | 0) - gy); return (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)) * CONFIG.PATH_GUESS; }; };
+
+// ---------- ways many people share: an army on the march, a town that flees ----------
+// Every step from one place to another, searched once for all of them. shun: a Map of tiles to keep away from, to how much each costs more.
+export function wayTo(w, sx, sy, tx, ty, cap, shun = null) {
+  const s = w.size, start = (sy | 0) * s + (sx | 0), goal = (ty | 0) * s + (tx | 0);
+  if (start === goal || !walkable(w, goal)) return null;
+  const cost = stepCost(w, start, goal), away = shun && ((i) => cost(i) + (shun.get(i) || 0));
+  const path = search(w, start, (i) => i === goal, away || cost, cap, guess(s, goal));
+  return path && [start, ...path];
+}
+// The step of a way that is nearest to a place.
+export function stepNear(w, way, x, y) {
+  const s = w.size; let best = 0, bd = Infinity;
+  for (let k = 0; k < way.length; k++) { const d = (way[k] % s + 0.5 - x) ** 2 + (((way[k] / s) | 0) + 0.5 - y) ** 2; if (d < bd) { bd = d; best = k; } }
+  return best;
+}
+// Can one walk straight over open ground from one spot to another?
+export function openLine(w, x0, y0, x1, y1) {
+  const s = w.size, t = w.tiles, n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2);
+  for (let k = 0; k <= n; k++) { const i = ((y0 + (y1 - y0) * k / (n || 1)) | 0) * s + ((x0 + (x1 - x0) * k / (n || 1)) | 0); if (t.building[i] > 0 || t.fire[i] || t.road[i] === 3 || (t.waterType[i] !== WATER.NONE && !t.road[i]) || !walkable(w, i)) return false; }
+  return true;
+}
+// Along such a way to its step `end`: to the nearest step of it first, then on, `off` tiles beside the middle of it
+// where the ground is open. on: never back, who is past the end stands and waits. True once there.
+export function follow(w, p, way, end, off = 0, on = false) {
+  const s = w.size, t = w.tiles, ai = p.ai;
+  if (ai.path?.length) return false;
+  const k = stepNear(w, way, p.x, p.y), x = way[k] % s, y = (way[k] / s) | 0;
+  if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > 3.2) {
+    if (ai.pause > w.tick) return false;
+    ai.path = openLine(w, p.x, p.y, x + 0.5, y + 0.5) ? [way[k]] : findPath(w, p.x, p.y, x, y); ai.pathGoal = -1;
+    if (!ai.path) ai.pause = w.tick + CONFIG.NO_WAY_PAUSE;
+    return false;
+  }
+  if (k === end || (on && k > end)) return true;
+  const d = end > k ? 1 : -1, next = [];
+  for (let n = k + d, c = 0; c < 8 && walkable(w, way[n]); c++, n += d) { // the land may have changed since the way was found
+    const a = way[Math.max(0, n - 2)], b = way[Math.min(way.length - 1, n + 2)], dx = b % s - a % s, dy = ((b / s) | 0) - ((a / s) | 0), l = Math.hypot(dx, dy) || 1;
+    const j = off ? Math.round(((way[n] / s) | 0) + dx / l * off) * s + Math.round(way[n] % s - dy / l * off) : way[n];
+    next.push(j !== way[n] && j >= 0 && j < w.n && walkable(w, j) && t.building[j] <= 0 && t.road[j] !== 3 && (t.waterType[j] === WATER.NONE || t.road[j]) && !t.fire[j] ? j : way[n]);
+    if (n === end) break;
+  }
+  if (next.length) { ai.path = next; ai.pathGoal = -1; }
+  return false;
+}
+
+// How long a path is from where somebody stands, in tiles.
+export function wayLength(w, x, y, path) {
+  let d = 0;
+  for (const i of path) { const a = i % w.size + 0.5, b = ((i / w.size) | 0) + 0.5; d += Math.hypot(a - x, b - y); x = a; y = b; }
+  return d;
+}
+
+// How many steps every tile within `max` of (x, y) is away on foot, round lakes and over bridges: tile -> steps.
+export function stepsFrom(w, x, y, max) {
+  const t = w.tiles, out = new Map();
+  search(w, y * w.size + x, (i) => { if (G[i] > max) return true; out.set(i, G[i]); return false; }, (i) => (!walkable(w, i) ? Infinity : t.road[i] ? CONFIG.ROAD_COST : t.waterType[i] !== WATER.NONE ? 3 : t.building[i] > 0 ? CONFIG.HOUSE_COST : 1), Infinity);
+  return out;
 }
 
 // Over open ground people walk straight at what they see instead of turning at every tile; on roads,

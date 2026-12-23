@@ -1,4 +1,4 @@
-// Strings for kingdoms, territory, armies and war (src/kingdoms.js), merged into i18n.js.
+// Strings for kingdoms, armies, fronts and those who flee from them (kingdoms.js, front.js, battle.js, refuge.js), merged into i18n.js.
 const en = {
   'event.kingdomFounded': 'The kingdom of {kingdom} is founded.',
   'event.warDeclared': '{a} declares war on {b}!',
@@ -7,6 +7,17 @@ const en = {
   'event.kingdomFell': 'The kingdom of {kingdom} is no more.',
   'log.drafted': 'Was called up to fight.', 'log.conquered': 'The town fell to {kingdom}.',
   'cause.battle': 'battle', 'person.soldier': 'Soldier of {kingdom}', 'town.kingdom': 'Kingdom',
+  'event.armyMarches': '{n} men of {a} march on {town}. Their general means to {plan}.', 'event.battle': 'Battle for {town}: {na} of {a} against {nd} of {d}.', 'event.assault': '{a} goes over the top before {town}!', 'event.counter': 'The defenders of {town} strike back.',
+  'event.lineBroken': '{a} breaks through before {town}. The defenders fall back to the next line.', 'event.lastLine': 'The last line of {town} is broken.', 'event.armyBroken': 'The army of {a} is beaten before {town} and turns back.', 'event.razed': 'The {what} of {town} lies in ruins.', 'event.frontClosed': 'The battle for {town} is over. Fallen: {la} of {a}, {ld} of {d}.', 'event.frontClosedHouses': 'The battle for {town} is over. Fallen: {la} of {a}, {ld} of {d}. Buildings destroyed: {n}.',
+  'event.evacuated': 'The enemy is coming: the people of {town} flee to {to}.', 'event.evacuatedOut': 'The enemy is coming, and no town will have them: the people of {town} flee into the open country and pitch a camp.', 'event.goingHomeOut': 'The danger is over: the people of {town} break up their camp and go home.', 'place.campOf': 'Refugees of {town}', 'place.camp': 'a camp in the open', 'log.fled_out': 'Fled from {town} into the open country before the enemy came.',
+  'event.shutIn': 'The enemy is coming, and the people of {town} have nowhere to go. They bar their doors.', 'event.goingHome': 'The danger is over: the people of {town} go home from {from}.',
+  'plan.assault': 'take it by storm', 'plan.flank': 'come round its flank', 'plan.siege': 'shoot it to pieces first',
+  'front.muster': '{a} gathers an army against {town}', 'front.march': '{a} marches on {town}', 'front.barrage': 'The lines fire at each other before {town}', 'front.charge': '{a} storms the lines of {town}', 'front.regroup': '{a} catches its breath before {town}', 'front.counter': '{d} strikes back before {town}', 'front.take': 'Fighting in the streets of {town}',
+  'front.side': '{n} men, {lost} fallen, courage {m}%', 'front.guns': '{n} guns', 'front.wants': 'means to {plan}', 'guard.hold': 'hold the line', 'guard.sally': 'strike back when it can', 'guard.elastic': 'give way step by step', 'guard.stand': 'stay to the last man',
+  'log.fled': 'Fled from {town} to {to} before the enemy came.', 'log.came_home': 'Came home to {town} after the war had passed.', 'log.lost_home': 'Lost {town} to the enemy and stayed in {to}.', 'log.garrison': 'Stayed in conquered {town}.',
+  'task.hide': 'keeping indoors, the enemy is near', 'task.trek': 'fleeing to {town}', 'task.trek_home': 'on the way home to {town}', 'task.move': 'moving to {town}', 'task.muster': 'gathering with the army', 'task.march': 'marching on {town}', 'task.line': 'in the line before {town}', 'task.gun': 'serving a {engine}', 'task.storm': 'storming {town}', 'task.to_front': 'on the way to the front', 'task.from_front': 'on the way home from the front', 'person.guest': 'Guest in',
+  'ctown.away': 'Fled', 'ctown.awayTo': '{n} of {m}, in', 'ctown.awayIn': 'they bar their doors', 'ctown.guests': 'Taken in', 'ctown.danger': 'The enemy is near',
+  'engine.ballista': 'ballista', 'engine.catapult': 'catapult', 'engine.trebuchet': 'trebuchet', 'engine.bombard': 'bombard', 'engine.field_gun': 'field gun', 'engine.howitzer': 'howitzer', 'engine.tank': 'tank', 'engine.rockets': 'rocket launcher',
 };
 const ro = {
   'event.kingdomFounded': 'Se întemeiază regatul {kingdom}.',
@@ -16,5 +27,16 @@ const ro = {
   'event.kingdomFell': 'Regatul {kingdom} a pierit.',
   'log.drafted': 'A fost chemat la luptă.', 'log.conquered': 'Orașul a căzut în mâinile regatului {kingdom}.',
   'cause.battle': 'luptă', 'person.soldier': 'Soldat al regatului {kingdom}', 'town.kingdom': 'Regat',
+  'event.armyMarches': 'Armata din {a}, {n} la număr, pornește spre {town}. Generalul ei vrea să {plan}.', 'event.battle': 'Bătălia pentru {town}: {na} din {a} contra {nd} din {d}.', 'event.assault': '{a} pornește la asalt la {town}!', 'event.counter': 'Apărătorii din {town} contraatacă.',
+  'event.lineBroken': '{a} rupe frontul la {town}. Apărătorii se retrag pe linia următoare.', 'event.lastLine': 'Ultima linie din {town} a fost ruptă.', 'event.armyBroken': 'Armata din {a} e înfrântă la {town} și se întoarce.', 'event.razed': 'Distrus în {town}: {what}.', 'event.frontClosed': 'Bătălia pentru {town} s-a încheiat. Căzuți: {la} din {a}, {ld} din {d}.', 'event.frontClosedHouses': 'Bătălia pentru {town} s-a încheiat. Căzuți: {la} din {a}, {ld} din {d}. Clădiri distruse: {n}.',
+  'event.evacuated': 'Vine dușmanul: oamenii din {town} fug în {to}.', 'event.evacuatedOut': 'Vine dușmanul și n-au la ce oraș să fugă: oamenii din {town} pleacă în câmp și își fac tabără.', 'event.goingHomeOut': 'Pericolul a trecut: oamenii din {town} strâng tabăra și se întorc acasă.', 'place.campOf': 'Refugiați din {town}', 'place.camp': 'o tabără în câmp', 'log.fled_out': 'A fugit din {town} în câmp înainte să vină dușmanul.',
+  'event.shutIn': 'Vine dușmanul, iar oamenii din {town} n-au unde să fugă. Se baricadează în case.', 'event.goingHome': 'Pericolul a trecut: oamenii din {town} se întorc acasă din {from}.',
+  'plan.assault': 'îl ia cu asalt', 'plan.flank': 'îl atace prin flanc', 'plan.siege': 'îl bombardeze mai întâi',
+  'front.muster': '{a} strânge o armată împotriva orașului {town}', 'front.march': '{a} mărșăluiește spre {town}', 'front.barrage': 'Liniile trag una în alta la {town}', 'front.charge': '{a} dă asalt la {town}', 'front.regroup': '{a} își trage sufletul la {town}', 'front.counter': '{d} contraatacă la {town}', 'front.take': 'Lupte pe străzile din {town}',
+  'front.side': 'oameni: {n}, căzuți: {lost}, curaj {m}%', 'front.guns': 'tunuri: {n}', 'front.wants': 'vrea să {plan}', 'guard.hold': 'țină linia', 'guard.sally': 'contraatace când poate', 'guard.elastic': 'cedeze pas cu pas', 'guard.stand': 'reziste până la ultimul om',
+  'log.fled': 'A fugit din {town} în {to} înainte să vină dușmanul.', 'log.came_home': 'S-a întors acasă în {town} după ce a trecut războiul.', 'log.lost_home': 'A pierdut orașul {town} și a rămas în {to}.', 'log.garrison': 'A rămas în orașul cucerit {town}.',
+  'task.hide': 'stă ascuns în casă, dușmanul e aproape', 'task.trek': 'fuge spre {town}', 'task.trek_home': 'se întoarce acasă în {town}', 'task.move': 'se mută în {town}', 'task.muster': 'se adună cu armata', 'task.march': 'mărșăluiește spre {town}', 'task.line': 'pe front, la {town}', 'task.gun': 'trage cu: {engine}', 'task.storm': 'dă asalt la {town}', 'task.to_front': 'în drum spre front', 'task.from_front': 'se întoarce de pe front', 'person.guest': 'Refugiat în',
+  'ctown.away': 'Fugiți', 'ctown.awayTo': '{n} din {m}, în', 'ctown.awayIn': 's-au baricadat în case', 'ctown.guests': 'Refugiați primiți', 'ctown.danger': 'Dușmanul e aproape',
+  'engine.ballista': 'balistă', 'engine.catapult': 'catapultă', 'engine.trebuchet': 'trebuchet', 'engine.bombard': 'bombardă', 'engine.field_gun': 'tun de câmp', 'engine.howitzer': 'obuzier', 'engine.tank': 'tanc', 'engine.rockets': 'lansator de rachete',
 };
 export const WAR_STRINGS = { en, ro };

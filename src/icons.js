@@ -2,6 +2,7 @@
 // 14x14 sprite drawn from fills on a pixel grid; a dark outline is added around every shape so the
 // whole set shares one stroke. Sprites are rendered once to data URLs and scaled by whole pixels.
 import { SPECIES } from './data_animals.js';
+import { POWER_ART } from './icons_power.js';
 
 const C = {
   k: '#1a1430', w: '#f4f1e6', l: '#dfe8ff', g: '#5ccf4f', G: '#2e8a3a', b: '#4a8fe0', B: '#2a4fa8', D: '#18306e', c: '#9fe6ff',
@@ -63,15 +64,12 @@ const DRAW = {
   dirt: () => px().disc(6.5, 10, 5, 'n').rect(1, 10, 12, 3, 'n').p(4, 8, 'N').p(8, 9, 'N').p(5, 11, 'N').p(10, 11, 'N').p(7, 7, 'N'),
   eraser: () => px().rows(1, 3, ['......iiiiii', '.....iiiiiii', '....iiiiiiii', '...wwiiiiiii', '..wwwwiiiii.', '.wwwwwwiii..', 'wwwwwwww....', '.wwwwww.....']),
   // nature
-  paint_biome: () => px().rows(1, 1, ['.........NN.', '........NNN.', '.......NNN..', '......NNN...', '.....eee....', '....eee.....', '...yyy......', '..yyyy......', '.yyyy.......', '.yyy........']).rect(7, 10, 2, 2, 'r').rect(10, 9, 2, 2, 'g').rect(10, 12, 2, 1, 'b'),
   plant_trees: () => px().disc(6.5, 5, 4.3, 'g').p(5, 3, 'v').p(4, 4, 'v').p(8, 6, 'G').p(7, 7, 'G').rect(6, 9, 2, 4, 'n'),
   plant_bushes: () => px().disc(4.5, 9, 3, 'g').disc(9, 9, 3, 'G').disc(6.5, 7.5, 3, 'g').rect(1, 10, 12, 3, 'G').p(5, 6, 'r').p(9, 8, 'r').p(3, 9, 'r'),
   plant_crops: () => px().rows(1, 1, ['..y...y...y.', '.yYy.yYy.yYy', '..y...y...y.', '.yYy.yYy.yYy', '..g...g...g.', '..g...g...g.', '..g...g...g.', '.gg..gg..gg.', '..g...g...g.', 'nnnnnnnnnnnn', 'NNNNNNNNNNNN']),
   plant_flowers: () => px().rows(2, 1, ['..i...y...', '.iyi.yoy..', '..i...y...', '..g...g...', '..gg.gg...', '...ggg....']).rect(1, 9, 12, 1, 'g').rect(1, 10, 12, 3, 'n').p(9, 7, 'p').p(10, 8, 'g'),
   fertilize: () => ground(px().rows(2, 1, ['....y.....', '...yyy....', '.yyyyyyy..', '...yyy....', '....y..y..', '......yyy.', '.......y..']), 10),
-  place_mineral: () => px().rows(2, 2, ['..cccccc..', '.cwccbccc.', 'cwccbbbccb', 'cccbbbbbbb', '.cbbbbbbB.', '..bbbbbB..', '...bbbB...', '....bB....', '.....B....']),
   corruption_seed: () => px().disc(6.5, 6, 4, 'p').rect(4, 5, 2, 2, 'k').rect(8, 5, 2, 2, 'k').rect(5, 9, 4, 1, 'P').p(5, 10, 'P').p(7, 10, 'P').rect(3, 11, 1, 2, 'P').rect(10, 11, 1, 2, 'P'),
-  enchant_land: () => px().disc(6.5, 5.5, 4, 'p').p(5, 3, 'w').p(4, 4, 'w').p(6, 4, 'i').rect(3, 10, 8, 1, 'Y').rect(4, 11, 6, 2, 'N'),
   cloud_rain: () => drops(cloud(px()), 'b'),
   cloud_snow: () => drops(cloud(px()), 'w'),
   cloud_storm: () => cloud(px(), 'e', 'E').rows(5, 8, ['..y', '.yy', '.y.', 'yyy', '.y.', 'y..']),
@@ -84,7 +82,6 @@ const DRAW = {
   weather_snow: () => px().rows(1, 1, ['.....c......', '...c.c.c....', '....ccc.....', '.c...c...c..', '..c..c..c...', 'cccccwccccc.', '..c..c..c...', '.c...c...c..', '....ccc.....', '...c.c.c....', '.....c......']),
   skip_day: () => px().disc(6.5, 9, 4, 'y').rect(1, 9, 12, 4, 'o').rect(1, 11, 12, 2, 'r').p(1, 5, 'o').p(12, 5, 'o').p(6, 2, 'o').p(7, 2, 'o').p(3, 3, 'o').p(10, 3, 'o'),
   skip_night: () => { const q = px().disc(6, 6.5, 4.6, 'y'); q.disc(8.5, 5, 3.8, '.'); return q.p(11, 10, 'w').p(10, 2, 'w').p(2, 12, 'w'); },
-  force_age: () => px().rows(2, 1, ['NNNNNNNNNN', '.w......w.', '.wyyyyyyw.', '..wyyyyw..', '...wyyw...', '....ww....', '...wyyw...', '..w.yy.w..', '.w.yyyy.w.', '.wyyyyyyw.', 'NNNNNNNNNN']),
   // info
   inspect: () => px().disc(5, 5, 3.6, 'c').p(4, 4, 'w').p(3, 5, 'w').rect(8, 8, 2, 2, 'N').rect(10, 10, 2, 2, 'N').p(12, 12, 'N'),
   // life
@@ -161,12 +158,29 @@ for (const sp of SPECIES) {
 
 
 // WorldBox-style bar buttons: back arrow, pause, play, hourglass, world log, cancel cross
+// countries (the Civilizations tab): two flags and what happens between them
+const pennant = (q, x, y, c, C2) => q.rect(x, y, 1, 11, 'N').rect(x + 1, y, 4, 4, c).rect(x + 1, y + 3, 4, 1, C2);
+DRAW.dip_war = () => W(['l...........l.', 'ee.........ee.', '.ee.......ee..', '..ee.....ee...', '...ee...ee....', '....ee.ee.....', '.....eee......', '....ee.ee.....', '.y.ee...ee.y..', '..ye.....ey...', '..ny.....yn...', '.n.........n..'], 1);
+DRAW.dip_peace = () => px().rows(0, 2, ['.......ww.....', '......www.....', '.....wwww..ww.', '....wwww..www.', '.wwwwwwwwwwwo.', '..wwwwwwwwww..', '...llwwwwww...', '.....lllw.....', '......l.......']).rows(8, 10, ['.gG', 'gG.', 'G..']);
+DRAW.dip_ally = () => px().rows(0, 4, ['bbb........rrr', 'bbbmm....mmrrr', 'bbbmmmm.mmmrrr', '...mmmmmmmm...', '...mMmmmmMm...', '....mMmmMm....', '.....mMMm.....']).rows(5, 0, ['.y.y', 'yyyy', '.yy.']);
+DRAW.dip_break = () => px().rows(0, 4, ['bbb........rrr', 'bbbmm....mmrrr', 'bbbmmm..mmmrrr', '...mm....mm...', '...m......m...']).rows(5, 0, ['..y', '.yy', 'yy.', '.yy', '.y.', '.y.']).rows(4, 9, ['r....r', '.r..r.', 'r....r']);
+DRAW.dip_unite = () => { const q = px().rows(2, 0, ['y...y...y', 'yy.yyy.yy', 'yyyyyyyyy', 'yryyryyry', 'YYYYYYYYY']); return q.rows(0, 7, ['bbb........rrr', 'bbbb......rrrr', '..bbbw..wrrr..', '....ww..ww....', '..bbbw..wrrr..', 'bbbb......rrrr']); };
+DRAW.dip_rebel = () => px().rows(1, 0, ['....r.......', '...ror......', '...oyo......', '..royor.....', '...yyo......', '....n...mmm.', '....n..mmmmm', '....n..mMmMm', '....n..mmmmm', '........mmmm', '........ppp.', '........ppp.', '........PPP.']);
+DRAW.land_expand = () => { const q = px().rect(4, 4, 6, 6, 'g').rect(4, 8, 6, 2, 'G').rect(6, 5, 1, 4, 'N').rect(7, 5, 2, 2, 'r'); return q.rows(5, 0, ['.yy.', 'yyyy']).rows(5, 12, ['yyyy', '.yy.']).rows(0, 5, ['.y', 'yy', 'yy', '.y']).rows(12, 5, ['y.', 'yy', 'yy', 'y.']); };
+DRAW.land_give = () => pennant(px().rect(0, 11, 14, 3, 'g').rect(0, 13, 14, 1, 'G'), 3, 1, 'r', 'R').rows(7, 6, ['yyyy..', '..yyy.', 'yyyyyy', '..yyy.', 'yyyy..']);
+DRAW.land_cut = () => px().rect(0, 9, 14, 5, 'g').rect(0, 13, 14, 1, 'G').rect(6, 9, 2, 5, 'n').rows(2, 0, ['l.......l', 'el.....le', '.el...le.', '..el.le..', '...eee...', '..r.e.r..', '.r.r.r.r.', '..r...r..']);
+DRAW.land_settlers = () => px().rows(0, 2, ['..wwwwwww.....', '.wwwwwwwww....', '.wllwllwlw....', '.wwwwwwwww.nn.', '.nnnnnnnnnnnnn', '.NNNNNNNN.nnn.', '..n....n..n.n.', '.nyn..nyn.n.n.', '..n....n......']).rect(0, 12, 14, 1, 'g');
+DRAW.countries = () => { const q = px().rect(0, 11, 14, 2, 'g'); pennant(q, 1, 1, 'b', 'B'); pennant(q, 8, 3, 'r', 'R').rect(8, 3, 1, 9, 'N'); return q; };
 DRAW.wb_back = () => px().rows(1, 2, ['....ww......', '...www......', '..wwwwwwww..', '.wwwwwwwwww.', '..wwwwwwwwww', '...www....ww', '....ww....ww', '..........ww', '.........www', '...wwwwwwww.', '...wwwwwww..']);
+DRAW.wb_left = () => W(['.......ww.....', '......www.....', '.....www......', '....www.......', '...www........', '...www........', '....www.......', '.....www......', '......www.....', '.......ww.....'], 2);
+DRAW.wb_right = () => W(['.....ww.......', '.....www......', '......www.....', '.......www....', '........www...', '........www...', '.......www....', '......www.....', '.....www......', '.....ww.......'], 2);
 DRAW.wb_pause = () => px().rect(3, 2, 3, 10, 'b').rect(8, 2, 3, 10, 'b').rect(3, 2, 1, 10, 'c').rect(8, 2, 1, 10, 'c');
 DRAW.wb_play = () => px().rows(4, 2, ['b.....', 'bb....', 'bbb...', 'bbbb..', 'bbbbb.', 'bbbbbb', 'bbbbb.', 'bbbb..', 'bbb...', 'bb....']).p(4, 3, 'c').p(4, 4, 'c');
 DRAW.wb_speed = () => px().rect(2, 1, 10, 1, 'n').rect(2, 12, 10, 1, 'n').rows(3, 2, ['llllllll', '.yyyyyy.', '..yyyy..', '...yy...', '...ll...', '..l..l..', '.l.yy.l.', 'lyyyyyyl', 'yyyyyyyy']).rect(2, 2, 1, 10, 'N').rect(11, 2, 1, 10, 'N');
 DRAW.wb_log = () => px().rect(1, 2, 12, 10, 'R').rect(2, 3, 4, 8, 's').rect(8, 3, 4, 8, 's').rect(6, 2, 2, 10, 'N').rect(3, 5, 2, 1, 'S').rect(3, 7, 2, 1, 'S').rect(9, 5, 2, 1, 'S').rect(9, 7, 2, 1, 'S');
 DRAW.wb_x = () => px().rows(2, 2, ['rr......rr', 'rrr....rrr', '.rrr..rrr.', '..rrrrrr..', '...rrrr...', '...rrrr...', '..rrrrrr..', '.rrr..rrr.', 'rrr....rrr', 'rr......rr']);
+
+for (const [id, [y, rows]] of Object.entries(POWER_ART)) DRAW[id] = () => W(rows, y);
 
 const cache = new Map();
 // Data URL of an icon at an integer scale (2 = 28 px).

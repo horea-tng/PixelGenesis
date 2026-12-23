@@ -6,11 +6,10 @@
 import { CONFIG } from './config.js';
 import { BIOMES, BIOME } from './data.js';
 import { hash01 } from './rng.js';
-import { TICKS_PER_DAY, WATER, PAINT, SPECIAL, DIRS, deriveTile, touch, markChunk } from './world.js';
+import { TICKS_PER_DAY, WATER, PAINT, SPECIAL, DECAL, DIRS, deriveTile, touch, markChunk } from './world.js';
 import { updateTileClimate, ageOf } from './climate.js';
 
 const DAYS_PER_YEAR = CONFIG.DAYS_PER_MONTH * CONFIG.MONTHS_PER_YEAR;
-const DECAL_ASH = 2;
 const GRASSY = new Set(['grassland', 'flower_meadow', 'steppe', 'savanna', 'heath'].map((id) => BIOME[id]));
 
 // Hooks for later systems: functions (world, i) -> growth multiplier. Phase 3 adds pollinators
@@ -51,6 +50,7 @@ function updateTilePlants(w, i, temp) {
   let target = bio.veg * water * (0.5 + 0.5 * t.fertility[i] / 100);
   if (t.flood[i] > 40) target *= 0.3; // drowned
   if (t.corruption[i] > 128) target *= 0.2;
+  if (t.radiation[i]) { target *= 1 - t.radiation[i] / 400; t.radiation[i] = Math.max(0, t.radiation[i] - CONFIG.RADIATION_FADES); }
   let rate = CONFIG.GROWTH_RATE * age.growth;
   if (w.state.timers.bountiful_year > w.tick) rate *= 1.25;
   if (w.state.timers.poor_harvest > w.tick) rate *= 0.8;
@@ -65,8 +65,8 @@ function updateTilePlants(w, i, temp) {
   if (bio.trees > 0) {
     if (t.treeAge[i] === 0) {
       // burned ground keeps a seed bank and live roots, so a burned forest resprouts everywhere
-      const bank = t.decals[i] & DECAL_ASH ? CONFIG.FIRE_SEED_BANK : 0;
-      if (growing && t.vegDensity[i] > 20 && rnd(2) < CONFIG.TREE_SEED_CHANCE * (seedTrees(w, i, day) + bank)) t.treeAge[i] = 1;
+      const bank = t.decals[i] & DECAL.ASH ? CONFIG.FIRE_SEED_BANK : 0;
+      if (growing && !t.resource[i] && t.vegDensity[i] > 20 && rnd(2) < CONFIG.TREE_SEED_CHANCE * (seedTrees(w, i, day) + bank)) t.treeAge[i] = 1;
     } else if (day % DAYS_PER_YEAR === 0) {
       if (t.treeAge[i] < 255) t.treeAge[i]++;
       if (t.treeAge[i] > CONFIG.TREE_LIFESPAN_YEARS && rnd(3) < 0.1) t.treeAge[i] = 1; // the old trees fall, saplings follow
@@ -74,7 +74,12 @@ function updateTilePlants(w, i, temp) {
   } else t.treeAge[i] = 0;
   if (look(t.treeAge[i]) !== was) touch(w, i); // redraw the map when a tree sprouts, grows a stage or falls (else the tree drawn over passers-by would not match it)
   // new growth hides the ash; in forests the ash (and its seed bank) stays until saplings take root
-  if (t.decals[i] & DECAL_ASH && t.vegDensity[i] > CONFIG.ASH_COVERED_VEG && (!bio.trees || t.treeAge[i] > 0)) t.decals[i] &= ~DECAL_ASH;
+  if (t.decals[i] & DECAL.ASH && t.vegDensity[i] > CONFIG.ASH_COVERED_VEG && (!bio.trees || t.treeAge[i] > 0)) t.decals[i] &= ~DECAL.ASH;
+  // acid washes out as something grows again, and cracks in the ground fall in
+  if (t.decals[i] & DECAL.ACID && t.vegDensity[i] > CONFIG.ACID_COVERED_VEG) t.decals[i] &= ~DECAL.ACID;
+  if (t.decals[i] & DECAL.STUMP && (t.treeAge[i] > 1 || rnd(15) < CONFIG.STUMP_FALLS)) t.decals[i] &= ~DECAL.STUMP;
+  if (t.decals[i] & (DECAL.CRACK | DECAL.TORN) && rnd(13) < CONFIG.CRACK_CLOSES) t.decals[i] &= ~(DECAL.CRACK | DECAL.TORN);
+  if (t.decals[i] & DECAL.BLOOD && rnd(14) < CONFIG.BLOOD_WASHES) t.decals[i] &= ~DECAL.BLOOD;
   // ---- soil: fertility returns slowly toward what the biome and water give ----
   const fTarget = bio.fertility * 0.6 + t.moisture[i] * 0.25 + t.groundwater[i] * 0.15;
   t.fertility[i] = Math.max(0, Math.min(100, Math.round(t.fertility[i] + (fTarget - t.fertility[i]) * CONFIG.FERTILITY_RECOVERY + (rnd(4) - 0.5))));
@@ -83,6 +88,7 @@ function updateTilePlants(w, i, temp) {
   t.dryDays[i] = bare ? Math.min(255, t.dryDays[i] + 1) : Math.max(0, t.dryDays[i] - 2);
   if (t.paint[i] === PAINT.NONE && GRASSY.has(t.biome[i]) && t.dryDays[i] > CONFIG.DESERT_DIRT_DAYS) setPaint(w, i, PAINT.DIRT);
   else if (t.paint[i] === PAINT.DIRT && t.dryDays[i] > CONFIG.DESERT_SAND_DAYS) setPaint(w, i, PAINT.SAND);
+  else if (t.paint[i] === PAINT.CRATER) { if (t.radiation[i] <= CONFIG.RADIATION_SHOWS && rnd(5) < CONFIG.CRATER_HEALS) setPaint(w, i, PAINT.NONE); }
   else if ((t.paint[i] === PAINT.DIRT || t.paint[i] === PAINT.SAND) && t.soilWater[i] > CONFIG.RECOVER_SOIL && rnd(5) < CONFIG.LAND_RECOVERY_CHANCE) setPaint(w, i, PAINT.NONE);
   // ---- ash wasteland heals into very fertile land ----
   if (t.special[i] === SPECIAL.ASH && rnd(6) < 1 / (CONFIG.ASH_YEARS * DAYS_PER_YEAR)) {

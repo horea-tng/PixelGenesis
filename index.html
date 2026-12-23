@@ -31,13 +31,21 @@
 
     <footer id="toolbar" class="ui">
       <div id="powerTip" class="powertip hidden"><b id="tipName"></b><span id="tipDesc"></span></div>
-      <div class="brushrow hidden picks" id="pickRow"></div>
+      <!-- brush size and shape, over the right end of the bar, so the tools keep the whole width -->
+      <div class="brushrow plate hidden" id="brushRow">
+        <label><span data-i18n="brush.size"></span> <output id="brushOut"></output>
+          <input id="brushSize" type="range"></label>
+        <span class="row"><button id="shapeRound" class="icon small" data-i18n-title="brush.round"></button>
+        <button id="shapeSquare" class="icon small" data-i18n-title="brush.square"></button>
+        <button id="btnUndo" class="icon small" data-i18n-title="undo"></button></span>
+        <span class="hint" data-i18n="hint.shift"></span>
+      </div>
       <div id="tabs" class="tabs" role="tablist"></div>
       <div class="bar">
         <button id="btnBack" class="redbtn tall hidden" data-i18n-title="power.back"></button>
         <div id="mainPanel" class="mainpanel">
           <div class="grp"><button id="btnPause" class="pw" data-i18n-title="top.pause"></button><button id="btnSpeed" class="pw"></button></div>
-          <div class="grp"><button id="btnInspect" class="pw" data-i18n-title="tool.inspect"></button><button id="btnLog" class="pw" data-i18n-title="feed.title"></button><button id="btnPhylo" class="pw" data-i18n-title="tool.phylogeny"></button></div>
+          <div class="grp"><button id="btnInspect" class="pw" data-i18n-title="tool.inspect"></button><button id="btnLog" class="pw" data-i18n-title="feed.title"></button><button id="btnCountries" class="pw" data-i18n-title="top.countries"></button><button id="btnPhylo" class="pw" data-i18n-title="tool.phylogeny"></button></div>
           <div class="grp"><button id="btnSave" class="pw red" data-i18n-title="top.save"></button><button id="btnMenu" class="pw" data-i18n-title="top.menu"></button></div>
           <div id="stats" class="stats">
             <div class="srow head"><span id="worldName"></span><span id="moon"></span></div>
@@ -50,14 +58,10 @@
             <span id="effective" class="tb-eff"></span>
           </div>
         </div>
-        <div id="tools" class="tools"></div>
-        <div class="brushrow" id="brushRow">
-          <label><span data-i18n="brush.size"></span> <output id="brushOut"></output>
-            <input id="brushSize" type="range"></label>
-          <span class="row"><button id="shapeRound" class="icon small" data-i18n-title="brush.round"></button>
-          <button id="shapeSquare" class="icon small" data-i18n-title="brush.square"></button>
-          <button id="btnUndo" class="icon small" data-i18n-title="undo"></button></span>
-          <span class="hint" data-i18n="hint.shift"></span>
+        <div id="toolbox" class="toolbox hidden">
+          <button id="scrollL" class="scr hidden" data-i18n-title="tools.left"></button>
+          <div id="tools" class="tools"></div>
+          <button id="scrollR" class="scr right hidden" data-i18n-title="tools.right"></button>
         </div>
         <div class="brushrow hidden" id="modeRow">
           <span data-i18n="mode.title"></span>
@@ -69,6 +73,7 @@
 
     <pre id="debug" class="ui hidden"></pre>
     <div id="toast" class="ui hidden"></div>
+    <button id="alert" class="ui alert hidden" role="status"></button>
 
     <!-- dialogs -->
     <div id="menu" class="modal">

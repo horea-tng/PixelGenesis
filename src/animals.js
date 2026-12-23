@@ -267,6 +267,8 @@ function bodyHour(w, a, rng, bus) {
   if (w.tick - a.birth > a.maxAge) return killAnimal(w, a, 'old_age', bus);
   const i = tileAt(w, a), t = w.tiles;
   if (t.fire[i] || t.lava[i]) return killAnimal(w, a, 'fire', bus, !t.lava[i]);
+  if (t.radiation[i] > CONFIG.RADIATION_SHOWS && rng.chance(t.radiation[i] / 255 * CONFIG.RADIATION_KILLS)) return killAnimal(w, a, 'radiation', bus);
+  if (t.flood[i] > CONFIG.FLOOD_DROWNS && rng.chance(CONFIG.FLOOD_DROWN_CHANCE)) return killAnimal(w, a, 'drowned', bus);
   if (t.waterType[i] !== WATER.NONE && !walkable(w, i)) { // caught in deep water (a flood, a river): swim for the nearest shore
     const shore = landAround(w, a.x, a.y, 6);
     if (shore) { a.x = shore[0] + 0.5; a.y = shore[1] + 0.5; a.tx = shore[0]; a.ty = shore[1]; }

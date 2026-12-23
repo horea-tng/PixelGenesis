@@ -40,7 +40,7 @@ export const ITEM_NAMES = {
     mat: { wood: 'wooden', bone: 'bone', stone: 'stone', leather: 'leather', cloth: 'cloth', obsidian: 'obsidian', copper: 'copper', bronze: 'bronze', iron: 'iron', steel: 'steel', silver: 'silver', gold: 'gold', gems: 'jewelled', mythril: 'mythril', adamantine: 'adamantine' },
     quality: { crude: 'Crude', normal: 'Ordinary', fine: 'Fine', masterwork: 'Masterwork', legendary: 'Legendary' },
     mod: { sharp: 'Sharp edge (+15% power)', strong: 'Hits hard (+15% power)', balanced: 'Well balanced (hits more often)', flaming: 'Burning blade (+25% power)', thick: 'Thick (+15% protection)', light: 'Light (walks faster)', sturdy: 'Sturdy (lasts twice as long)', blessed: 'Blessed (stops another 5% of a blow)' },
-    job: { smith: 'Smith', guard: 'Guard' },
+    job: { smith: 'Smith', guard: 'Guard', merchant: 'Merchant', priest: 'Priest', teacher: 'Teacher', clerk: 'Office worker', artisan: 'Craftsman', worker: 'Factory worker', mayor: 'Mayor', policeman: 'Police officer', doctor: 'Doctor', forester: 'Forester', mechanic: 'Mechanic', shopkeeper: 'Shopkeeper' },
   },
   ro: {
     item: {
@@ -51,6 +51,6 @@ export const ITEM_NAMES = {
     mat: { wood: 'de lemn', bone: 'de os', stone: 'de piatră', leather: 'de piele', cloth: 'de pânză', obsidian: 'de obsidian', copper: 'de cupru', bronze: 'de bronz', iron: 'de fier', steel: 'de oțel', silver: 'de argint', gold: 'de aur', gems: 'cu nestemate', mythril: 'de mithril', adamantine: 'de adamant' },
     quality: { crude: 'Grosolană', normal: 'Obișnuită', fine: 'Bună', masterwork: 'Capodoperă', legendary: 'Legendară' },
     mod: { sharp: 'Tăiș ascuțit (+15% putere)', strong: 'Lovește tare (+15% putere)', balanced: 'Bine echilibrat (nimerește mai des)', flaming: 'Lamă de foc (+25% putere)', thick: 'Gros (+15% protecție)', light: 'Ușor (merge mai repede)', sturdy: 'Trainic (ține de două ori mai mult)', blessed: 'Binecuvântat (oprește încă 5% dintr-o lovitură)' },
-    job: { smith: 'Fierar', guard: 'Străjer' },
+    job: { smith: 'Fierar', guard: 'Străjer', merchant: 'Negustor', priest: 'Preot', teacher: 'Profesor', clerk: 'Funcționar', artisan: 'Meșteșugar', worker: 'Muncitor', mayor: 'Primar', policeman: 'Polițist', doctor: 'Medic', forester: 'Forestier', mechanic: 'Mecanic', shopkeeper: 'Vânzător' },
   },
 };

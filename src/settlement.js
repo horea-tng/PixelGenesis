@@ -9,7 +9,8 @@ import { placeName, cultureOf } from './culture.js';
 import { alive, ageOf, addLog } from './entities.js';
 import { addMoodlet } from './mind.js';
 import { skill } from './skills.js';
-import { townDay, hasGranary, dropRoads, buildingsOf } from './town.js';
+import { GOODS, gain } from './materials.js';
+import { townDay, hasGranary, dropRoads, buildingsOf, poorSoil, townById } from './town.js';
 import { nightTemp } from './climate.js';
 import { walkable, findPath } from './path.js';
 export { walkable };
@@ -17,7 +18,7 @@ export { walkable };
 const FORAGE_BY_PLANT = PLANTS.map((p) => FORAGE[p.id] || [0, 0, 0, 0]);
 
 export function createBand(w, rng, culture, x, y, exact = false) {
-  const camp = (!exact && chooseCamp(w, x, y, CONFIG.CAMP_SEARCH_RADIUS, rng)) || [x, y];
+  const camp = (!exact && chooseCamp(w, x, y, CONFIG.CAMP_SEARCH_RADIUS, rng)) || [x, y].map((v) => Math.max(2, Math.min(w.size - 3, Math.round(v)))); // whole tiles inside the map, always
   const band = {
     id: w.state.nextBandId++, cultureId: culture.id, name: placeName(culture, rng), members: [],
     campX: camp[0], campY: camp[1], chiefId: null, store: CONFIG.BAND_START_STORE, fuel: CONFIG.FIRE_FUEL_START, fire: true,
@@ -28,6 +29,9 @@ export function createBand(w, rng, culture, x, y, exact = false) {
   return band;
 }
 export const bandOf = (w, p) => (p && p.bandId ? w.state.bands.find((b) => b.id === p.bandId) : null);
+
+// Where someone lives for now: a refugee with the town that took them in (refuge.js), everyone else at home.
+export const placeOf = (w, p) => (p.host && w.state.bands.find((b) => b.id === p.host)) || bandOf(w, p);
 
 export function joinBand(w, p, band, homeId = null) {
   if (p.bandId === band.id) return;
@@ -134,6 +138,7 @@ export function chooseCamp(w, x, y, radius, rng, self = null, gap = 0) {
     const coldest = CONFIG.COMFORT_LOW_C - CONFIG.CLOTHES_C - CONFIG.FIRE_WARMTH;
     if (nightTemp(w, i, w.tick) < coldest) continue;
     const frost = gap ? Math.max(0, coldest - Math.min(...[6, 12, 18].map((d) => nightTemp(w, i, w.tick + d * TICKS_PER_DAY)))) : 0; // settlers stay for good: how much too cold the winter nights are
+    if (frost > CONFIG.COLONY_FROST_MAX) continue;
     const water = findWaterNear(w, cx, cy, CONFIG.CAMP_WATER_MAX);
     if (!water) continue;
     const food = foodAround(w, cx, cy, CONFIG.FORAGE_RADIUS, season) + foodAround(w, cx, cy, CONFIG.FORAGE_RADIUS, (season + 1) % 4) * 0.5;
@@ -148,11 +153,15 @@ export function chooseCamp(w, x, y, radius, rng, self = null, gap = 0) {
 
 // ---------- the daily band step ----------
 export function bandDay(w, band, rng, bus) {
-  if (!band.members.length) { dropRoads(w, band); w.state.bands.splice(w.state.bands.indexOf(band), 1); return; }
+  if (!band.members.length) {
+    if (band.fled && townById(w, band.fled)?.refuge?.to === band.id) { band.fuel = Math.max(0, band.fuel - 1); band.fire = band.fuel > 0; return; } // the camp of a town that fled (refuge.js)
+    dropRoads(w, band); w.state.bands.splice(w.state.bands.indexOf(band), 1); return;
+  }
   const members = band.members.map((id) => alive(w, id)).filter(Boolean);
   band.store = Math.max(0, band.store * (1 - CONFIG.STORE_SPOIL_PER_DAY * (dateOf(w.tick).season === 0 ? CONFIG.WINTER_SPOIL_MUL : 1) * (hasGranary(w, band) ? CONFIG.GRANARY_SPOIL_MUL : 1)));
   // the fire burns a load of firewood a day
   band.fuel = Math.max(0, band.fuel - 1);
+  if (band.settled && (band.era || 0) >= 3) { band.fuel = Math.max(band.fuel, CONFIG.FIRE_FUEL_TARGET); band.wood = Math.max(0, (band.wood || 0) - 1); } // a town burns timber from its store, nobody goes out for sticks
   band.fire = band.fuel > 0;
   // chief: the most respected adult (section 9)
   const chief = band.chiefId && alive(w, band.chiefId);
@@ -182,10 +191,10 @@ export function bandDay(w, band, rng, bus) {
     const spot = chooseCamp(w, band.campX, band.campY, CONFIG.MIGRATE_RADIUS, rng, band);
     if (spot && foodAround(w, spot[0], spot[1], CONFIG.FORAGE_RADIUS, season) > food * (hungry ? 1.05 : 1.2)) moveCamp(w, band, spot, bus);
   }
-  if (band.settled) colony(w, band, members, rng, bus);
-  else if (members.length > CONFIG.BAND_SPLIT_SIZE) splitBand(w, band, members, Math.floor(members.length / 2), rng, bus);
+  if (band.settled) { if (!band.alarm && !band.refuge) colony(w, band, members, rng, bus); }
+  else if (members.length > CONFIG.BAND_SPLIT_SIZE && !band.sentBy) splitBand(w, band, members, Math.floor(members.length / 2), rng, bus);
   // word of a young town spreads: wanderers come to live there, as long as it can feed them
-  band.wantsStranger = rng.chance(band.settled ? CONFIG.NEWCOMER_CHANCE : CONFIG.STRANGER_CHANCE) && members.length < CONFIG.NEWCOMERS_UNTIL && (!band.settled || band.store > members.length * CONFIG.BAND_KCAL_PER_HEAD_DAY * CONFIG.NEWCOMER_FOOD_DAYS * (season === 3 || season === 0 ? 2 : 1)); // before the winter the store must hold twice as much
+  band.wantsStranger = !band.alarm && !band.refuge && rng.chance(band.settled ? CONFIG.NEWCOMER_CHANCE : CONFIG.STRANGER_CHANCE) && members.length < CONFIG.NEWCOMERS_UNTIL && (!band.settled || band.store > members.length * CONFIG.BAND_KCAL_PER_HEAD_DAY * CONFIG.NEWCOMER_FOOD_DAYS * poorSoil(band) * (season === 3 || season === 0 ? 2 : 1)); // before the winter, and on poor soil, the store must hold more
   townDay(w, band, members, rng, bus);
 }
 
@@ -201,9 +210,13 @@ export function moveCamp(w, band, spot, bus) {
 // A town that has filled up sends a few families to found a new one on open land of their own; the
 // mother town keeps growing.
 function colony(w, band, members, rng, bus) {
-  if (members.length < CONFIG.COLONY_FROM || w.tick - (band.lastColony ?? band.settled) < CONFIG.COLONY_DAYS * TICKS_PER_DAY) return;
+  const out = w.state.kingdoms?.find((k) => k.id === band.kingdom)?.policy === 'expand' ? 0.6 : 1;
+  if (members.length < CONFIG.COLONY_FROM * out || w.tick - (band.lastColony ?? band.settled) < CONFIG.COLONY_DAYS * TICKS_PER_DAY * out) return;
+  if (dateOf(w.tick).season % 3 === 0) return; // they set out in spring or summer, in time for a harvest of their own before winter
   band.lastColony = w.tick;
-  const spot = chooseCamp(w, band.campX, band.campY, CONFIG.COLONY_RADIUS, rng, null, CONFIG.COLONY_GAP);
+  // rather where an explorer of theirs has planted a flag: they know the place
+  const far = (f) => Math.min(...w.state.bands.map((b) => Math.hypot(b.campX - f.x, b.campY - f.y))), flag = (w.state.flags || []).filter((f) => f.k === band.kingdom && far(f) >= CONFIG.COLONY_GAP * 0.85 && Math.hypot(f.x - band.campX, f.y - band.campY) < CONFIG.COLONY_RADIUS).sort((a, b) => far(b) - far(a))[0];
+  const spot = (flag && chooseCamp(w, flag.x, flag.y, CONFIG.COLONY_FLAG_RADIUS, rng, null, CONFIG.COLONY_GAP * 0.85)) || chooseCamp(w, band.campX, band.campY, CONFIG.COLONY_RADIUS, rng, null, CONFIG.COLONY_GAP);
   if (spot && findPath(w, band.campX, band.campY, spot[0], spot[1], CONFIG.PATH_NODE_CAP * 2)) splitBand(w, band, members, CONFIG.COLONY_PEOPLE, rng, bus, spot); // only land they can walk to
 }
 
@@ -222,11 +235,28 @@ function splitBand(w, band, members, size, rng, bus, spot = null) {
   const culture = cultureOf(w, band.cultureId);
   const nb = spot ? createBand(w, rng, culture, spot[0], spot[1], true) : createBand(w, rng, culture, band.campX + rng.range(-40, 40), band.campY + rng.range(-40, 40));
   nb.store = band.store * group.size / members.length; band.store -= nb.store;
-  if (spot) nb.store = Math.max(nb.store, group.size * CONFIG.SETTLER_KCAL);
+  if (spot) { // provisions, and what they need for the first houses out of the store of the mother town
+    nb.store = Math.max(nb.store, group.size * CONFIG.SETTLER_KCAL * (dateOf(w.tick).season % 3 ? 1 : 1.6)); // in autumn and winter enough to last until spring
+    CONFIG.SETTLER_GOODS.forEach((v, k) => { const g = GOODS[k], n = Math.min((band[g] || 0) / 2, v * group.size); gain(band, k, -n); gain(nb, k, n); });
+  }
   for (const id of group) { const p = alive(w, id); if (p && p.bandId === band.id) { joinBand(w, p, nb); p.ai.task = null; if (spot) p.inventory.food = Math.max(p.inventory.food, CONFIG.TRAVEL_KCAL); } }
   nb.chiefId = leader.id;
+  if (band.era) { nb.era = band.era; nb.eraTick = band.eraTick; } // they take what they know along
   addLog(w, leader, 'founded_band', { band: nb.name });
   if (bus) bus.emit('bandSplit', { from: band.id, to: nb.id, x: nb.campX, y: nb.campY });
+  return nb;
+}
+// The player points at a place: the nearest town that can spare them sends settlers there. Returns the town, or null.
+export function sendSettlers(w, x, y, bus) {
+  const spot = chooseCamp(w, x, y, 6, w.rng, null, 10), far = (b) => Math.hypot(b.campX - x, b.campY - y);
+  if (!spot) return null;
+  for (const b of w.state.bands.filter((o) => o.settled && o.kingdom && o.members.length >= CONFIG.SETTLERS_FROM && far(o) < CONFIG.SETTLERS_RANGE).sort((p, q) => far(p) - far(q)).slice(0, 3)) {
+    const members = b.members.map((id) => alive(w, id)).filter(Boolean);
+    if (!findPath(w, b.campX, b.campY, spot[0], spot[1], CONFIG.PATH_NODE_CAP * 3)) continue;
+    const nb = splitBand(w, b, members, Math.min(CONFIG.COLONY_PEOPLE, Math.floor(members.length / 2)), w.rng, bus, spot);
+    if (nb) { nb.sentBy = b.kingdom; return b; }
+  }
+  return null;
 }
 
 export function bandName(w, id) { return w.state.bands.find((b) => b.id === id)?.name || ''; }

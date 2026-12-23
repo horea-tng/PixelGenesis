@@ -2,11 +2,12 @@
 // as they look now with a slot beside them for each thing worn or held, edged in the colour of its quality.
 // The Inventory tab shows what the gear does for them, the card of the picked item (quality, power, wear,
 // special properties, maker, place and date, kills, earlier owners) and what is in the bag.
-import { ITEM_TYPES as TYPES, QUALITIES } from './data.js';
+import { ITEM_TYPES as TYPES, QUALITIES, MINERALS } from './data.js';
 import { t, name, getLanguage } from './i18n.js';
 import { SLOTS, power, blowOf, guardOf, reachOf, paceOf } from './items.js';
 import { homeOf } from './town.js';
 import { itemURL } from './item_art.js';
+import { oreColors } from './ore_art.js';
 import { drawPortrait } from './sprites.js';
 
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k !== null && k !== undefined && k !== false)); return e; };
@@ -61,8 +62,9 @@ function card(it, { link, dl, bar, fmtDate, num }) {
 
 const FOOD = { hunt: 'meat', fish: 'fish', forage: 'berries' }, LOAD = { firewood: 'log', build: 'plank' }; // what the food and the load look like
 function bag(w, p, dl, num) {
-  const food = Math.round(p.inventory.food), task = p.ai.task, back = task?.phase === 'back' ? task.id : null, load = LOAD[back] || (task?.id === 'build' && task.phase === 'go' && p.id & 1 ? 'plank' : null), home = homeOf(w, p);
+  const food = Math.round(p.inventory.food), task = p.ai.task, back = task?.phase === 'back' ? task.id : null, load = LOAD[back] || (task?.id === 'build' && task.phase === 'go' && p.id & 1 ? 'plank' : null), home = homeOf(w, p), { ore, timber } = p.inventory;
   const thing = (type, label) => el('div', { className: 'gear-box' }, el('img', { src: itemURL(type, 'wood', null, 2), alt: '', className: 'pxi' }), el('b', { textContent: label }));
-  return el('div', {}, food > 0 || load ? el('div', { className: 'bag' }, food > 0 ? thing(FOOD[back] || 'bread', t('gear.foodOf', { n: num(food) })) : null, load ? thing(load, t(`load.${load}`)) : null) : el('p', { className: 'sub', textContent: t('gear.bagEmpty') }),
+  const stone = ore && el('div', { className: 'gear-box' }, el('i', { className: 'lump', style: `background:${oreColors(MINERALS[ore.m].id)[0]}` }), el('b', { textContent: `${name('mineral', MINERALS[ore.m].id).toLowerCase()} ${num(Math.round(ore.n))}` })); // what they bring home for the town
+  return el('div', {}, food > 0 || load || timber || ore ? el('div', { className: 'bag' }, food > 0 ? thing(FOOD[back] || 'bread', t('gear.foodOf', { n: num(food) })) : null, load ? thing(load, t(`load.${load}`)) : null, timber ? thing('log', `${t('ctown.wood')} ${num(Math.round(timber))}`) : null, stone) : el('p', { className: 'sub', textContent: t('gear.bagEmpty') }),
     dl([[t('gear.home'), home ? t(`building.${home.type}`) : t('gear.noHome')]]));
 }

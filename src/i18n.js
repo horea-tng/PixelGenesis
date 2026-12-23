@@ -5,6 +5,8 @@
 import { PEOPLE_STRINGS, PEOPLE_NAMES } from './i18n_people.js';
 import { TOWN_STRINGS } from './i18n_town.js';
 import { WAR_STRINGS } from './i18n_war.js';
+import { LAND_STRINGS } from './i18n_land.js';
+import { DISASTER_STRINGS } from './i18n_disasters.js';
 import { ITEM_STRINGS, ITEM_NAMES } from './i18n_items.js';
 import { ANIMAL_STRINGS, SPECIES_RO, SPECIES_EN, PREFIX } from './i18n_animals.js';
 
@@ -32,7 +34,7 @@ const en = {
   'tab.terrain': 'Terrain', 'tab.info': 'Info',
   'stats.age': 'World age', 'stats.era': 'Era', 'stats.population': 'World population', 'stats.beasts': 'Beasts', 'stats.deaths': 'Total deaths', 'stats.houses': 'Houses',
   'power.clear': 'Drop this power', 'power.back': 'Back',
-  'tab.drawing.desc': 'Shape the land: raise, lower, seas, islands, mountains, rivers', 'tab.civ.desc': 'Place people: one button per race', 'tab.creatures.desc': 'Place animals: one button per species', 'tab.nature.desc': 'Weather, time, world ages, plants, minerals, volcanoes and clouds', 'tab.destruction.desc': 'Powers that ruin the land', 'tab.other.desc': 'Inspect, the tree of life and map views',
+  'tab.drawing.desc': 'Shape the land: raise, lower, seas, islands, mountains, rivers', 'tab.civ.desc': 'Place people: one button per race', 'tab.creatures.desc': 'Place animals: one button per species', 'tab.other.desc': 'Inspect, the tree of life and map views',
   'tab.drawing': 'Drawing', 'tab.civ': 'Civilizations', 'tab.creatures': 'Creatures', 'tab.destruction': 'Destruction', 'tab.other': 'Other',
   'tool.spawn_human': 'Humans', 'tool.spawn_human.desc': 'Click to place a human, hold and drag to place more. Newcomers join the band nearby.',
   'tool.spawn_creature.desc': 'Click to place a {species}, hold and drag to place more. Newcomers join a group close by.',
@@ -49,12 +51,12 @@ const en = {
   'tool.island_medium': 'Medium island', 'tool.island_medium.desc': 'Stamp a medium island.',
   'tool.island_large': 'Large island', 'tool.island_large.desc': 'Stamp a large island.',
   'tool.mountain': 'Mountain', 'tool.mountain.desc': 'Push up a rugged peak. High peaks get snow.',
-  'tool.volcano': 'Volcano', 'tool.volcano.desc': 'Raise a volcano with a crater and volcanic land around it.',
+  'tool.volcano': 'Volcano',
   'tool.river': 'River', 'tool.river.desc': 'Draw a river bed of fresh water along the stroke.',
   'tool.lake': 'Lake', 'tool.lake.desc': 'Fill a lake of fresh water.',
   'tool.sand': 'Sand', 'tool.sand.desc': 'Paint sand: beach by the sea, desert inland.',
   'tool.dirt': 'Dirt', 'tool.dirt.desc': 'Paint bare dirt.',
-  'tool.eraser': 'Eraser', 'tool.eraser.desc': 'Remove painted ground and drawn fresh water; the land returns to its natural biome.',
+  'tool.eraser': 'Eraser', 'tool.eraser.desc': 'Remove painted ground, fresh water, volcanoes and their rock; the land returns to its natural biome.',
   'tool.inspect': 'Inspect', 'tool.inspect.desc': 'Click a tile to see everything about it.',
   'tile.title': 'Tile {x}, {y}', 'tile.biome': 'Biome', 'tile.elevation': 'Elevation', 'tile.depth': 'Depth', 'tile.height': 'Height value',
   'tile.temperature': 'Mean temperature', 'tile.moisture': 'Moisture', 'tile.fertility': 'Fertility', 'tile.groundwater': 'Groundwater',
@@ -73,7 +75,7 @@ const en = {
   "tab.nature": "Nature",
   "new.disasters": "Natural disasters (world law)",
   "tool.paint_biome": "Biome",
-  "tool.paint_biome.desc": "Paint any biome: land biomes on land, sea biomes on the sea. Pick it below.",
+  "tool.paint_biome.desc": "Paint any biome: land biomes on land, sea biomes on the sea. One button per biome.",
   "tool.plant_trees": "Trees",
   "tool.plant_trees.desc": "Plant grown trees; the land becomes the forest its climate allows.",
   "tool.plant_bushes": "Bushes",
@@ -85,23 +87,15 @@ const en = {
   "tool.fertilize": "Fertilize",
   "tool.fertilize.desc": "Richer, wetter soil; plants grow back faster.",
   "tool.place_mineral": "Mineral",
-  "tool.place_mineral.desc": "Place a deposit of the mineral picked below.",
+  "tool.place_mineral.desc": "Place a deposit of any mineral. One button per mineral.",
   "tool.corruption_seed": "Corruption",
   "tool.corruption_seed.desc": "Seed corruption. It spreads, kills plants and drives people mad. Enchanted forest pushes it back.",
-  "tool.enchant_land": "Enchant",
-  "tool.enchant_land.desc": "Turn land into enchanted forest; it cleanses corruption around it.",
   "tool.cloud_rain": "Rain cloud",
   "tool.cloud_rain.desc": "Place a rain cloud; it drifts with the wind. Drag for a line of clouds.",
   "tool.cloud_snow": "Snow cloud",
-  "tool.cloud_snow.desc": "Place a snow cloud; snow settles where it is cold.",
   "tool.cloud_storm": "Storm",
-  "tool.cloud_storm.desc": "Place a thunderstorm: heavy rain and lightning that starts fires on dry land.",
   "tool.life_rain": "Life rain",
-  "tool.life_rain.desc": "A rain that makes plants grow and the soil richer (and will heal the living).",
-  "tool.acid_rain": "Acid rain",
-  "tool.acid_rain.desc": "A rain that withers plants and poisons the soil.",
   "tool.blood_rain": "Blood rain",
-  "tool.blood_rain.desc": "A red rain that spreads fear (once there are people to fear it).",
   "tool.weather_clear": "Clear sky",
   "tool.weather_clear.desc": "Clear the clouds over the visible area.",
   "tool.weather_rain": "Make rain",
@@ -114,8 +108,6 @@ const en = {
   "tool.skip_day.desc": "Let time run until the next morning.",
   "tool.skip_night": "To night",
   "tool.skip_night.desc": "Let time run until nightfall.",
-  "tool.force_age": "World age",
-  "tool.force_age.desc": "Start a world age now. Pick it below.",
   "age.left": "about {n} years left",
   "age.hope": "Age of Hope",
   "age.hope.desc": "Calm weather, plants thrive, fertility and mood up, fewer wars.",
@@ -240,7 +232,7 @@ const ro = {
   'tab.terrain': 'Teren', 'tab.info': 'Info',
   'stats.age': 'Vârsta lumii', 'stats.era': 'Epoca', 'stats.population': 'Populația lumii', 'stats.beasts': 'Animale', 'stats.deaths': 'Morți în total', 'stats.houses': 'Case',
   'power.clear': 'Renunță la puterea asta', 'power.back': 'Înapoi',
-  'tab.drawing.desc': 'Modelează terenul: ridică, coboară, mări, insule, munți, râuri', 'tab.civ.desc': 'Pune oameni: câte un buton pentru fiecare rasă', 'tab.creatures.desc': 'Pune animale: câte un buton pentru fiecare specie', 'tab.nature.desc': 'Vreme, timp, epoci, plante, minerale, vulcani și nori', 'tab.destruction.desc': 'Puteri care distrug pământul', 'tab.other.desc': 'Inspectare, arborele vieții și moduri de hartă',
+  'tab.drawing.desc': 'Modelează terenul: ridică, coboară, mări, insule, munți, râuri', 'tab.civ.desc': 'Pune oameni: câte un buton pentru fiecare rasă', 'tab.creatures.desc': 'Pune animale: câte un buton pentru fiecare specie', 'tab.other.desc': 'Inspectare, arborele vieții și moduri de hartă',
   'tab.drawing': 'Desen', 'tab.civ': 'Civilizații', 'tab.creatures': 'Creaturi', 'tab.destruction': 'Distrugere', 'tab.other': 'Altele',
   'tool.spawn_human': 'Oameni', 'tool.spawn_human.desc': 'Clic ca să pui un om, ține apăsat și trage ca să pui mai mulți. Cei noi intră în ceata din apropiere.',
   'tool.spawn_creature.desc': 'Clic ca să pui: {species}. Ține apăsat și trage ca să pui mai multe. Cele noi intră într-un grup din apropiere.',
@@ -257,12 +249,12 @@ const ro = {
   'tool.island_medium': 'Insulă medie', 'tool.island_medium.desc': 'Pune o insulă medie.',
   'tool.island_large': 'Insulă mare', 'tool.island_large.desc': 'Pune o insulă mare.',
   'tool.mountain': 'Munte', 'tool.mountain.desc': 'Înalță un vârf colțuros. Vârfurile înalte au zăpadă.',
-  'tool.volcano': 'Vulcan', 'tool.volcano.desc': 'Ridică un vulcan cu crater și ținut vulcanic în jur.',
+  'tool.volcano': 'Vulcan',
   'tool.river': 'Râu', 'tool.river.desc': 'Trage o albie cu apă dulce pe traseul pensulei.',
   'tool.lake': 'Lac', 'tool.lake.desc': 'Umple un lac cu apă dulce.',
   'tool.sand': 'Nisip', 'tool.sand.desc': 'Pictează nisip: plajă lângă mare, deșert în interior.',
   'tool.dirt': 'Pământ', 'tool.dirt.desc': 'Pictează pământ gol.',
-  'tool.eraser': 'Radieră', 'tool.eraser.desc': 'Șterge solul pictat și apa dulce desenată; terenul revine la biomul lui natural.',
+  'tool.eraser': 'Radieră', 'tool.eraser.desc': 'Șterge solul pictat, apa dulce, vulcanii și roca lor; terenul revine la biomul lui natural.',
   'tool.inspect': 'Inspectează', 'tool.inspect.desc': 'Dă clic pe o căsuță ca să vezi tot despre ea.',
   'tile.title': 'Căsuța {x}, {y}', 'tile.biome': 'Biom', 'tile.elevation': 'Altitudine', 'tile.depth': 'Adâncime', 'tile.height': 'Valoare înălțime',
   'tile.temperature': 'Temperatură medie', 'tile.moisture': 'Umiditate', 'tile.fertility': 'Fertilitate', 'tile.groundwater': 'Apă freatică',
@@ -281,7 +273,7 @@ const ro = {
   "tab.nature": "Natură",
   "new.disasters": "Dezastre naturale (lege a lumii)",
   "tool.paint_biome": "Biom",
-  "tool.paint_biome.desc": "Pictează orice biom: biomii de uscat pe uscat, cei de mare pe mare. Alege-l mai jos.",
+  "tool.paint_biome.desc": "Pictează orice biom: cele de uscat pe uscat, cele de mare pe mare. Câte un buton pentru fiecare.",
   "tool.plant_trees": "Copaci",
   "tool.plant_trees.desc": "Plantează copaci crescuți; terenul devine pădurea pe care o permite clima.",
   "tool.plant_bushes": "Tufe",
@@ -293,23 +285,15 @@ const ro = {
   "tool.fertilize": "Fertilizează",
   "tool.fertilize.desc": "Sol mai bogat și mai umed; plantele cresc la loc mai repede.",
   "tool.place_mineral": "Mineral",
-  "tool.place_mineral.desc": "Pune un zăcământ din mineralul ales mai jos.",
+  "tool.place_mineral.desc": "Pune un zăcământ din orice mineral. Câte un buton pentru fiecare.",
   "tool.corruption_seed": "Corupție",
   "tool.corruption_seed.desc": "Sădește corupție. Se întinde, omoară plantele și înnebunește oamenii. Pădurea fermecată o împinge înapoi.",
-  "tool.enchant_land": "Fermecă",
-  "tool.enchant_land.desc": "Transformă terenul în pădure fermecată; curăță corupția din jur.",
   "tool.cloud_rain": "Nor de ploaie",
   "tool.cloud_rain.desc": "Pune un nor de ploaie; îl poartă vântul. Trage pentru un șir de nori.",
   "tool.cloud_snow": "Nor de zăpadă",
-  "tool.cloud_snow.desc": "Pune un nor de zăpadă; ninge unde e frig.",
   "tool.cloud_storm": "Furtună",
-  "tool.cloud_storm.desc": "Pune o furtună: ploaie torențială și fulgere care aprind pământul uscat.",
   "tool.life_rain": "Ploaia vieții",
-  "tool.life_rain.desc": "O ploaie care face plantele să crească și solul mai bogat (și va vindeca viețuitoarele).",
-  "tool.acid_rain": "Ploaie acidă",
-  "tool.acid_rain.desc": "O ploaie care ofilește plantele și otrăvește solul.",
   "tool.blood_rain": "Ploaie de sânge",
-  "tool.blood_rain.desc": "O ploaie roșie care seamănă frică (când vor exista oameni care să se teamă).",
   "tool.weather_clear": "Cer senin",
   "tool.weather_clear.desc": "Alungă norii din zona vizibilă.",
   "tool.weather_rain": "Adu ploaie",
@@ -322,8 +306,6 @@ const ro = {
   "tool.skip_day.desc": "Lasă timpul să treacă până dimineața.",
   "tool.skip_night": "Spre noapte",
   "tool.skip_night.desc": "Lasă timpul să treacă până se înnoptează.",
-  "tool.force_age": "Epocă",
-  "tool.force_age.desc": "Pornește acum o epocă a lumii. Alege-o mai jos.",
   "age.left": "mai sunt cam {n} ani",
   "age.hope": "Epoca Speranței",
   "age.hope.desc": "Vreme blândă, plantele prosperă, mai multă fertilitate și voie bună, mai puține războaie.",
@@ -443,10 +425,12 @@ const names = {
 Object.assign(en, PEOPLE_STRINGS.en); Object.assign(ro, PEOPLE_STRINGS.ro);
 Object.assign(en, TOWN_STRINGS.en); Object.assign(ro, TOWN_STRINGS.ro);
 Object.assign(en, WAR_STRINGS.en); Object.assign(ro, WAR_STRINGS.ro);
+Object.assign(en, LAND_STRINGS.en); Object.assign(ro, LAND_STRINGS.ro);
 Object.assign(en, ITEM_STRINGS.en); Object.assign(ro, ITEM_STRINGS.ro);
 for (const l of ['en', 'ro']) for (const [kind, rows] of [...Object.entries(PEOPLE_NAMES[l]), ...Object.entries(ITEM_NAMES[l])]) names[l][kind] = { ...(names[l][kind] || {}), ...rows };
 // animals (phase 3)
 Object.assign(en, ANIMAL_STRINGS.en); Object.assign(ro, ANIMAL_STRINGS.ro);
+Object.assign(en, DISASTER_STRINGS.en); Object.assign(ro, DISASTER_STRINGS.ro);
 names.en.species = { ...SPECIES_EN }; names.ro.species = Object.fromEntries(Object.entries(SPECIES_RO).map(([k, v]) => [k, v[0]]));
 // "Frost Wolf" / "Lup de ger": the prefix agrees with the Romanian species' gender
 export function subspeciesLabel(speciesId, prefix) {

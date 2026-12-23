@@ -149,16 +149,18 @@ function placeVolcanoes(w, rng, H, seam) {
   }
 }
 
-// Shared with the volcano tool: crater dip at the summit, volcanic biome seed around it.
-export function addVolcano(w, x, y, H = null) {
+// Shared with the volcano tool: crater dip at the summit, volcanic biome seed around it. live: the player's, which
+// erupts as soon as it stands and again every so often (disasters.js).
+export function addVolcano(w, x, y, H = null, live = false) {
   const { size } = w, t = w.tiles, R = CONFIG.VOLCANIC_RADIUS;
-  w.volcanoes.push({ x, y });
+  w.volcanoes.push(live ? { x, y, live } : { x, y });
   for (let dy = -R; dy <= R; dy++) {
     for (let dx = -R; dx <= R; dx++) {
       const xx = x + dx, yy = y + dy;
       if (xx < 0 || yy < 0 || xx >= size || yy >= size || dx * dx + dy * dy > R * R) continue;
       const i = yy * size + xx;
       t.special[i] = SPECIAL.VOLCANIC;
+      if (!H) t.paint[i] = 0; // rock lies over whatever was painted there
       if (dx * dx + dy * dy <= 1) {
         if (H) H[i] -= 6; else t.height[i] = Math.max(SEA, t.height[i] - 6);
       }
@@ -344,36 +346,44 @@ export function dirTo(from, to, size) {
   return 0;
 }
 
-// Step 8: ores by height, mountain type and biome; clay by fresh water; salt on dry coasts and flats.
+// Step 8: ores by height, mountain type and biome; clay by fresh water; salt on dry coasts and flats; loose
+// boulders everywhere and patches of common ore in the lowlands, so no town is without something to mine.
+// turn: another roll of the dice for the same tile (veins that come to light later, mining.js).
+export function depositAt(w, x, y, s, seam = 0, turn = 0) {
+  const { size, tiles: t } = w, i = y * size + x, h = t.height[i], b = t.biome[i];
+  if (h < SEA || t.waterType[i]) return 0;
+  const r = hash01(x, y, s + 1 + turn * 13), km = elevKm(h), patch = noise2(x / size * CONFIG.ORE_FREQUENCY, y / size * CONFIG.ORE_FREQUENCY, s);
+  if (b === BIOME.salt_flats || (b === BIOME.beach && t.temperature[i] >= 20 && t.moisture[i] < 35 && r < 0.3)) return MINERAL.salt;
+  if (b === BIOME.volcanic) return r < 0.4 ? MINERAL.obsidian : 0;
+  if (b === BIOME.crystal_fields) return r < 0.5 ? MINERAL.gems : 0;
+  if (nearFresh(w, x, y) && km < 0.8) return r < 0.12 ? MINERAL.clay : 0;
+  const q = hash01(x, y, s + 2 + turn * 13);
+  if (patch > 0.45 && hash01(x, y, s + 5 + turn * 13) < CONFIG.ORE_DENSITY) {
+    if (km >= CONFIG.MOUNTAIN_KM * 1.6) {
+      const nearVolcano = w.volcanoes.some((v) => Math.hypot(v.x - x, v.y - y) < 12);
+      return q < 0.015 && nearVolcano ? MINERAL.adamantine : q < 0.05 ? MINERAL.mythril : q < 0.2 ? MINERAL.gems
+        : q < 0.45 ? MINERAL.silver : q < 0.7 ? MINERAL.gold : MINERAL.iron;
+    }
+    if (km >= CONFIG.MOUNTAIN_KM) {
+      return seam > 0.3 && q < 0.45 ? (q < 0.15 ? MINERAL.tin : MINERAL.copper)
+        : q < 0.6 ? MINERAL.silver : q < 0.72 ? MINERAL.gold : q < 0.8 ? MINERAL.gems : MINERAL.iron;
+    }
+    if (b === BIOME.badlands) return q < 0.35 ? MINERAL.gold : MINERAL.iron;
+    if (km >= 0.8) return q < 0.4 ? MINERAL.iron : q < 0.75 ? MINERAL.coal : MINERAL.copper;
+  }
+  if (b === BIOME.beach) return 0;
+  const e = hash01(x, y, s + 4 + turn * 13);
+  if (e < CONFIG.ROCK_SHARE * (km >= CONFIG.MOUNTAIN_KM ? CONFIG.ROCK_HILL_MUL * 2 : km >= 0.8 ? CONFIG.ROCK_HILL_MUL : 1)) return MINERAL.stone;
+  if (e > 1 - CONFIG.OUTCROP_SHARE && noise2(x / size * CONFIG.ORE_FREQUENCY, y / size * CONFIG.ORE_FREQUENCY, s + 17) > CONFIG.OUTCROP_NOISE) return q < 0.4 ? MINERAL.iron : q < 0.7 ? MINERAL.copper : q < 0.92 ? MINERAL.coal : MINERAL.tin;
+  return 0;
+}
 function minerals(w, salt, seam) {
   const { size, n, tiles: t } = w, s = salt();
-  const amount = (x, y) => Math.round(CONFIG.ORE_AMOUNT_MIN + hash01(x, y, s + 3) * (CONFIG.ORE_AMOUNT_MAX - CONFIG.ORE_AMOUNT_MIN));
   for (let i = 0; i < n; i++) {
-    const h = t.height[i];
-    if (h < SEA || t.waterType[i]) continue;
-    const x = i % size, y = (i / size) | 0, r = hash01(x, y, s + 1), b = t.biome[i];
-    const km = elevKm(h);
-    let m = 0;
-    if (b === BIOME.salt_flats || (b === BIOME.beach && t.temperature[i] >= 20 && t.moisture[i] < 35 && r < 0.3)) m = MINERAL.salt;
-    else if (b === BIOME.volcanic) m = r < 0.4 ? MINERAL.obsidian : 0;
-    else if (b === BIOME.crystal_fields) m = r < 0.5 ? MINERAL.gems : 0;
-    else if (nearFresh(w, x, y) && km < 0.8) m = r < 0.3 ? MINERAL.clay : 0;
-    else if (noise2(x / size * CONFIG.ORE_FREQUENCY, y / size * CONFIG.ORE_FREQUENCY, s) > 0.45) {
-      const q = hash01(x, y, s + 2);
-      if (km >= CONFIG.MOUNTAIN_KM * 1.6) {
-        const nearVolcano = w.volcanoes.some((v) => Math.hypot(v.x - x, v.y - y) < 12);
-        m = q < 0.015 && nearVolcano ? MINERAL.adamantine : q < 0.05 ? MINERAL.mythril : q < 0.2 ? MINERAL.gems
-          : q < 0.45 ? MINERAL.silver : q < 0.7 ? MINERAL.gold : MINERAL.iron;
-      } else if (km >= CONFIG.MOUNTAIN_KM) {
-        m = seam[i] > 0.3 && q < 0.45 ? (q < 0.15 ? MINERAL.tin : MINERAL.copper)
-          : q < 0.6 ? MINERAL.silver : q < 0.72 ? MINERAL.gold : q < 0.8 ? MINERAL.gems : MINERAL.iron;
-      } else if (b === BIOME.badlands) {
-        m = q < 0.35 ? MINERAL.gold : MINERAL.iron;
-      } else if (km >= 0.8) {
-        m = q < 0.4 ? MINERAL.iron : q < 0.75 ? MINERAL.coal : MINERAL.copper;
-      }
-    }
-    if (m) { t.resource[i] = m; t.resourceAmount[i] = amount(x, y); }
+    const x = i % size, y = (i / size) | 0, m = depositAt(w, x, y, s, seam[i]);
+    if (!m) continue;
+    t.resource[i] = m; t.resourceAmount[i] = Math.round(CONFIG.ORE_AMOUNT_MIN + hash01(x, y, s + 3) * (CONFIG.ORE_AMOUNT_MAX - CONFIG.ORE_AMOUNT_MIN));
+    t.treeAge[i] = 0; // no tree on bare rock
   }
 }
 

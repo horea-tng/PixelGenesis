@@ -1,29 +1,30 @@
 // Clouds (section 2): moving weather entities. They form over wet land and sea, drift with the
 // wind and act on the tiles under them: rain fills the soil (and runs off as floods when the soil
 // is full or bare), snow falls in the cold, storms throw lightning that starts fires on dry land,
-// hail damages plants, fog lingers, and the god rains (life, acid, blood) do their work.
-// Locust swarms move the same way and strip vegetation.
+// hail damages plants, fog lingers, and what else a cloud lets fall (acid, embers, lava, ash, life,
+// blood, locusts) does its work in disasters.js.
 import { CONFIG } from './config.js';
 import { CLOUD_TYPES } from './data.js';
 import { TICKS_PER_HOUR, touch } from './world.js';
 import { ageOf, dayTemp, sun } from './climate.js';
 import { latitude } from './worldgen.js';
-import { ignite } from './fire.js';
 import { addFlood } from './water.js';
+import { cloudFalls, lightning } from './disasters.js';
 
 const TYPE = Object.fromEntries(CLOUD_TYPES.map((c) => [c.id, c]));
 const SEA = CONFIG.SEA_LEVEL;
 
-// Create a cloud of a type at tile (x, y). Used by the weather itself, powers and disasters.
-export function spawnCloud(w, type, x, y, bus) {
+// Create a cloud of a type at tile (x, y). Used by the weather itself, powers and disasters. god: the player's
+// (it snows in the heat too, and its storm strikes in earnest).
+export function spawnCloud(w, type, x, y, bus, god = false) {
   const ct = TYPE[type], r = w.rng;
   const cloud = {
     id: w.state.nextCloudId++, type, x, y,
     r: Math.round(r.range(ct.radius[0], ct.radius[1])),
     life: r.range(ct.life[0], ct.life[1]), age: 0, seed: r.u32() % 997,
   };
+  if (god) cloud.god = true;
   w.state.clouds.push(cloud);
-  if (bus && (type === 'hail' || type === 'blood_rain')) bus.emit(type === 'hail' ? 'hail' : 'bloodRain', cloud); // hooks: crops (phase 6), fear (phase 4)
   return cloud;
 }
 
@@ -57,15 +58,11 @@ export function weatherSystem() {
         cl.age += hours;
         if (cl.age > cl.life || cl.x < -cl.r || cl.y < -cl.r || cl.x > size + cl.r || cl.y > size + cl.r) return false;
         rainOn(w, cl, ct, hours, age);
-        if (ct.lightning && r.chance(ct.lightning * age.storm)) {
+        if (ct.falls && cl.age > 0.4) cloudFalls(w, cl, ct.falls, bus);
+        if (ct.lightning && r.chance(ct.lightning * age.storm * (cl.god ? CONFIG.GOD_STORM : 1))) {
           const a = r.range(0, Math.PI * 2), d = r.range(0, cl.r);
           const lx = Math.round(cl.x + Math.cos(a) * d), ly = Math.round(cl.y + Math.sin(a) * d);
-          if (lx >= 0 && ly >= 0 && lx < size && ly < size) {
-            const i = ly * size + lx;
-            const dry = w.tiles.soilWater[i] < CONFIG.LIGHTNING_DRY_SOIL;
-            const lit = dry && ignite(w, i);
-            if (bus) bus.emit('lightning', { x: lx, y: ly, fire: lit });
-          }
+          if (lx >= 0 && ly >= 0 && lx < size && ly < size) lightning(w, lx, ly, bus, cl.god && r.chance(0.5));
         }
         return true;
       });
@@ -118,7 +115,7 @@ function rainOn(w, cl, ct, hours, age) {
         // erosion: heavy rain on bare slopes moves fertile soil downhill (forests prevent it)
         if (ct.water >= 10 && bare > 0.8) erode(w, i, x, y);
       }
-      if (ct.snow && dayTemp(w, i, w.tick) < 1) t.snow[i] = Math.min(255, t.snow[i] + Math.round(ct.snow * k));
+      if (ct.snow && (cl.god || dayTemp(w, i, w.tick) < 1)) t.snow[i] = Math.min(255, t.snow[i] + Math.round(ct.snow * k));
       if (ct.growth) t.vegDensity[i] = Math.max(0, Math.min(100, Math.round(t.vegDensity[i] + ct.growth * k)));
       if (ct.fertility) t.fertility[i] = Math.max(0, Math.min(100, Math.round(t.fertility[i] + ct.fertility * k)));
       touch(w, i);

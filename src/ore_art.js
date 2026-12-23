@@ -1,7 +1,8 @@
 // Mineral deposits on the map (section 2, drawn as in section 21): every deposit tile shows a
 // small outlined rock with the ore in its own look, so stone, copper, gold or mythril can be told
 // apart at a glance (original art, WorldBox style). Same sprite format as flora_art.js, so the
-// map chunks stamp them like plants. People mine them away (ai.js), and the rock goes with the ore.
+// map chunks stamp them like plants. People break them up (mining.js): a rock is drawn whole, then broken
+// into, then as rubble, and it is gone with the last of its ore.
 import { MINERALS } from './data.js';
 
 const OUT = [27, 22, 20];
@@ -26,10 +27,13 @@ const ORE = {
 
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
+// main, dark and shine of a mineral, for chips, loads and rubble
+export const oreColors = (id) => { const o = ORE[id] || ORE.stone; return o.mound || o.c || [ROCK.R, ROCK.r, ROCK.q]; };
+
 const cache = new Map();
-// The deposit sprite of mineral m (index into MINERALS) in one of four variants.
-export function oreSprite(m, variant) {
-  const key = m * 8 + (variant & 3);
+// The deposit sprite of mineral m (index into MINERALS) in one of four variants; stage: 0 whole, 1 broken into, 2 rubble.
+export function oreSprite(m, variant, stage = 0) {
+  const key = (m * 8 + (variant & 3)) * 4 + stage;
   let sp = cache.get(key);
   if (sp) return sp;
   const id = MINERALS[m].id, o = ORE[id] || ORE.stone, rand = mulberry(key * 7919 + 13);
@@ -38,17 +42,19 @@ export function oreSprite(m, variant) {
   const on = (x, y) => x >= 0 && y >= 0 && x < W && y < H && g[y][x];
   // the rock: one or two boulders, lit from the top left
   const pal = o.mound ? { R: o.mound[0], r: o.mound[1], q: o.mound[2] } : ROCK;
-  const boulders = o.rock ? [[5, 6, 4.2, 3.2], [8.5, 7, 2.6, 2.2]] : [[5.5, 6.2, 4.4, 3.4]];
-  if (variant & 1) boulders.push([2.5, 7.5, 2, 1.6]);
+  const boulders = stage === 2 ? [[3, 8.2, 1.9, 1.6], [6.4, 8.7, 1.4, 1.2], [9, 8.2, 1.5, 1.3], [5.4, 7, 1.2, 1]] : stage === 1 ? [[4.4, 6.8, 3.3, 2.7], [8.6, 8.3, 1.8, 1.4]] : o.rock ? [[5, 6, 4.2, 3.2], [8.5, 7, 2.6, 2.2]] : [[5.5, 6.2, 4.4, 3.4]];
+  if (variant & 1 && !stage) boulders.push([2.5, 7.5, 2, 1.6]);
   for (const [bx, by, rx, ry] of boulders) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const d = ((x + 0.5 - bx) / rx) ** 2 + ((y + 0.5 - by) / ry) ** 2;
     if (d > 1) continue;
     const lit = (x + 0.5 - bx) / rx + (y + 0.5 - by) / ry;
     put(x, y, lit < -0.7 ? pal.q : lit > 0.6 ? pal.r : pal.R);
   }
-  if (o.mound) for (let k = 0; k < 4; k++) put(2 + Math.floor(rand() * 7), 4 + Math.floor(rand() * 4), o.mound[1]);
+  if (stage === 1) for (const [x, y] of [[6, 5], [5, 6], [6, 7], [5, 8]]) if (on(x, y)) put(x, y, pal.r); // the crack
+  if (o.mound) for (let k = 0; k < 4; k++) { const x = 2 + Math.floor(rand() * 7), y = 4 + Math.floor(rand() * 4); if (!stage || on(x, y)) put(x, y, o.mound[1]); }
   // the ore on it
-  if (o.c) {
+  if (o.c && stage) for (const [x, y] of stage === 2 ? [[3, 8], [6, 8], [9, 7], [5, 6]] : [[3, 6], [4, 8], [6, 6], [8, 8], [2, 7]]) { if (on(x, y)) put(x, y, o.multi ? o.c[(x + y) % 3] : o.c[0]); if (on(x, y + 1)) put(x, y + 1, o.multi ? '#40304a' : o.c[1]); }
+  else if (o.c) {
     const [c0, c1, c2] = o.c.map((h) => h), spots = [[3, 5], [6, 4], [7, 7], [4, 7], [8, 5]];
     const n = o.shape === 'streaks' ? 3 : o.shape === 'crystals' || o.shape === 'shards' ? 3 : 4;
     for (let k = 0; k < n; k++) {

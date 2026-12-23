@@ -3,6 +3,7 @@
 // with every pose seen from the side, the front and the back, plain and mirrored; tools, loads,
 // weapons and speech bubbles are small sprites of their own, laid over the body.
 import { MATERIALS } from './data.js';
+import { oreColors } from './ore_art.js';
 
 const hex = (c) => (c.startsWith('#') ? [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)] : c.match(/\d+/g).slice(0, 3).map(Number));
 const times = (c, f) => c.map((v) => Math.max(0, Math.min(255, Math.round(v * f + (f > 1 ? 10 : 0)))));
@@ -103,14 +104,20 @@ export function drawBody(ctx, sheet, pose, left, sx, sy, px, lift = 0) {
 }
 
 // ---------- things in hand, on the back and over the head ----------
-const COL = { w: '#7a4e2a', W: '#a5743f', k: '#4a2e1a', i: '#c4ccd4', I: '#8b959f', n: '#5b646e', g: '#f0c040', G: '#b8841e', y: '#d9b765', Y: '#f0d890', r: '#d8443a', b: '#8a6238', s: '#d6c39c', S: '#ab9670', v: '#4f9a38', V: '#7cc452', p: '#f2ece0', P: '#c8beac', a: '#8fd0f0', x: '#241c18', o: '#e8862e', z: '#9a9aa0', Z: '#c4c4c0', f: '#e8a0a8', h: '#8a5a34' };
+const COL = { w: '#7a4e2a', W: '#a5743f', k: '#4a2e1a', i: '#c4ccd4', I: '#8b959f', n: '#5b646e', g: '#f0c040', G: '#b8841e', y: '#d9b765', Y: '#f0d890', r: '#d8443a', b: '#8a6238', s: '#d6c39c', S: '#ab9670', v: '#4f9a38', V: '#7cc452', p: '#f2ece0', P: '#c8beac', a: '#8fd0f0', x: '#241c18', o: '#e8862e', z: '#9a9aa0', Z: '#c4c4c0', f: '#e8a0a8', h: '#8a5a34',
+  u: '#5f6b45', U: '#7f8c5c', j: '#414a31', c: '#3d4249', C: '#6d747c', t: '#a89468', E: '#c9a545', e: '#8d6f22' }; // the last row: olive, dark steel, canvas, gun bronze
 // rows, then where the top left corner sits from the feet's centre (x right, y up)
 const THING = {
   axe_up: [['.ii', '.iI', 'w..', 'w..', 'w..'], 1, 11], axe_down: [['...i.', 'wwwiI', '....I'], 2, 6], pick_up: [['iii.', '.w.I', '.w..', '.w..'], 0, 11], pick_down: [['...i', 'wwwi', '...I'], 2, 6],
   hammer_up: [['II', 'II', '.w', '.w'], 1, 10], hammer_down: [['..II', 'wwII'], 2, 5], hoe_up: [['.iI', '.w.', '.w.', 'w..', 'w..'], 1, 11], hoe_down: [['w...', '.w..', '..wi', '...i'], 2, 6],
-  rod: [['.....w', '....w.', '...w..', '..w...', 'ww....'], 2, 9], basket: [['VrV', 'bWb', 'bbb'], -5, 7], sack: [['.S.', 'sss', 'ssS', 'ssS'], -5, 8], log: [['WwwwwwY', 'kwwwwwY'], -4, 7], plank: [['WWWWWWWW', 'wwwwwwww'], -4, 7], block: [['ZZZ', 'Zzz'], 2, 6], bow: [['w..', '.w.', '.wp', '.w.', 'w..'], 2, 8], bowl: [['pPp'], 2, 4],
-  cart: [['..........hhh', 'yyyyyy...hhhh', 'WWWWWWWwhhhh.', 'wwwwww.hhhhh.', '.kk.kk..h..h.', '.kk.kk..h..h.'], -6, 6], handcart: [['.syys...', 'WWWWWWww', 'wwwwww..', '..kk....', '..kk....'], -5, 5],
-  cane: [['.w', '.w', '.w', '.w', '.w'], 2, 5], book: [['rr', 'pp'], 2, 5],
+  rod: [['.....w', '....w.', '...w..', '..w...', 'ww....'], 2, 9], basket: [['VrV', 'bWb', 'bbb'], -5, 7], sack: [['.S.', 'sss', 'ssS', 'ssS'], -5, 8], ore: [['.lm.', 'mdml', 'bWWb', 'bbbb'], -5, 8], banner: [['wqqqq', 'wqqqq', 'wqqq.', 'w....', 'w....', 'w....', 'w....', 'w....', 'w....'], 2, 12], log: [['WwwwwwY', 'kwwwwwY'], -4, 7], plank: [['WWWWWWWW', 'wwwwwwww'], -4, 7], block: [['ZZZ', 'Zzz'], 2, 6], bow: [['w..', '.w.', '.wp', '.w.', 'w..'], 2, 8], bowl: [['pPp'], 2, 4],
+  cart: [['..........hhh', 'yyyyyy...hhhh', 'WWWWWWWwhhhh.', 'wwwwww.hhhhh.', '.kk.kk..h..h.', '.kk.kk..h..h.'], -6, 6], handcart: [['.syys...', 'WWWWWWww', 'wwwwww..', '..kk....', '..kk....'], -5, 5], cartload: [['...sS..rr..', '.ssSSrrrpP.', 'WWWWWWWWWww', 'wwwwwwwww..', '..kwwk.....', '..wkkw.....', '..kwwk.....'], -14, 7],
+  torch: [['.o.', 'ogo', 'ogo', '.p.', '.w.', '.w.', '.w.'], 2, 11], cane: [['.w', '.w', '.w', '.w', '.w'], 2, 5], book: [['rr', 'pp'], 2, 5],
+  // the machines of the later ages: a drill for the pick, a chain saw for the axe, trucks for loads on the back, a tractor for the hoe
+  drill_up: [['gig', '.n.', '.n.', '.I.'], 2, 6], drill_down: [['gig', '.n.', '.n.', '.I.'], 2, 5], saw_up: [['oo....', 'ooiIiI'], 2, 7], saw_down: [['oo....', 'ooiIiI'], 2, 4],
+  truck: [['.........ooo.', '........oaao.', 'n.....n.oaaoo', 'nIIIIIn.ooooo', 'nnnnnnnnnooog', '.xx.xx...xx..'], -6, 6], truck_log: [['.........ooo.', '.WwYWwY.oaao.', 'nYWwYWwnoaaoo', 'nIIIIIn.ooooo', 'nnnnnnnnnooog', '.xx.xx...xx..'], -6, 6],
+  truck_ore: [['.........ooo.', '..lmdm..oaao.', 'nmdmlmdnoaaoo', 'nIIIIIn.ooooo', 'nnnnnnnnnooog', '.xx.xx...xx..'], -6, 6],
+  tractor: [['..rrrr....', '..raar.n..', '..raar.n..', '.rrrrrrrr.', 'xxxrrrrrrg', 'xzxx..xx..', 'xxx...xx..'], -5, 7],
 };
 const CAR = ['#d8443a', '#3a7ad8', '#ecebe4', '#34383f', '#e0b030', '#4aa35a']; // car0 .. car5
 CAR.forEach((c, k) => { COL[k] = c; THING[`car${k}`] = [[`..${k}${k}${k}${k}...`, `.${k}aa${k}aa${k}..`, `${k}`.repeat(9) + 'g', `${k}`.repeat(10), '.xx....xx.'], -5, 5]; });
@@ -131,13 +138,29 @@ Object.assign(THING, {
   machine_gun: [['nnnnnn', 'wwnyn.'], 0, 6], machine_gun_hit: [['..nnnnnn', 'wwnyn...'], 0, 7],
   shield: [['mlmm', 'mqqm', 'mqqd', 'mqqd', '.md.'], -6, 7], anvil: [['.oo...', 'nnnnnn', '.kkk..', '.kkkk.'], 3, 4], toy: [['m...', 'mmmm', 'm..m'], 2, 3],
 });
+// Engines of war (section 19), beside the man who serves them; _fired: just after the shot. Their muzzles, from the
+// feet of the gunner: x forward, y up.
+export const MUZZLE = { bombard: [14, 6], field_gun: [18, 8], howitzer: [17, 11], tank: [13, 8], rockets: [9, 13] };
+Object.assign(THING, {
+  ballista: [['.......ww.....', '........ww....', '..........w...', 'kwWWWWWWWWiiiI', '..........w...', '........ww....', '.......ww.....', '.....kwk......', '....w.k.w.....', '...w..k..w....'], 1, 10],
+  ballista_fired: [['.........ww...', '..........ww..', '..........sw..', 'kwWWWWWWWWs...', '..........sw..', '..........ww..', '.........ww...', '.....kwk......', '....w.k.w.....', '...w..k..w....'], 1, 10],
+  catapult: [['..........WW....', '.........WkkW...', '.........W..W...', '........Wk..kW..', '.zz.....W....W..', '.zZWWWWWWWs..W..', '..zkwwwwwwwwwww.', '.wwwwwwwwwwwwwwW', '.kkkkkkkkkkkkkk.', '..kwk......kwk..', '..wkw......wkw..', '..kwk......kwk..'], 1, 12],
+  catapult_fired: [['.......zz.......', '.......wWW......', '........wWWW....', '.........WWkW...', '.........WW.W...', '........WkWWkW..', '........W..W.W..', '.......ss..W.W..', '..kkwwwwwwwwwww.', '.wwwwwwwwwwwwwwW', '.kkkkkkkkkkkkkk.', '..kwk......kwk..', '..wkw......wkw..', '..kwk......kwk..'], 1, 14],
+  trebuchet: [['..............ccc.', '.............ccCcc', '............Wcccc.', '...........WW.ccc.', '..........WWk.....', '.........WWk......', '........WWWk......', '.......WWkWk......', '......WW.WkkW.....', '.....WW..W.kW.....', '....WW..Wk..kW....', '...WW...W...kW....', '..WW...Wk....kW...', '.zz....W......W...', '.zZs..Wk......kW..', '..kwwwwwwwwwwwwww.', '.wwwwwwwwwwwwwwwwW', '.kkkkkkkkkkkkkkkk.', '..kwk........kwk..', '..wkw........wkw..', '..kwk........kwk..'], 1, 21],
+  trebuchet_fired: [['....ss............', '.....sW...........', '......WW..........', '.......WW.........', '........WW........', '.........WW.......', '..........WW......', '..........WWk.....', '.........WkWWW....', '.........W.kWWc...', '........Wk..kccc..', '........W...ccCcc.', '.......Wk...kcccc.', '.......W......cc..', '......Wk......kW..', '..kwwwwwwwwwwwwww.', '.wwwwwwwwwwwwwwwwW', '.kkkkkkkkkkkkkkkk.', '..kwk........kwk..', '..wkw........wkw..', '..kwk........kwk..'], 1, 21],
+  bombard: [['...eE.........ee', '..eEYYEEEEEEEEEe', '.eEYEEEEEEEEEEEe', '.eEEEEEEEEEEEEee', '..eeeeeeeeeeee..', '.wwwwkxxxxk.....', 'wwwwkxwkwwxk....', 'ww..xkwxxwkx....', '....xwxCCxwx....', '....xkwxxwkx....', '....kxwwkwxk....', '.....kxxxxk.....'], 2, 11],
+  field_gun: [['........C...........', '.......CcC..........', '..cc..CccccccccccccC', '.cCCCCCCCCCCCCCCCCCc', '.ccccccccccccccccccc', '......CcC...........', '.....kwwwwk.........', '....kwx.kxwk........', '...wwx.kkk.xw.......', '..ww.wkkxkkkw.......', '.ww..wx.kkkxw.......', 'ww...kwx.k.xk.......', 'w.....kwwwwk........'], 2, 13],
+  howitzer: [['................cc.', '..............cCCc.', '............cCCcc..', '..........cCCcc....', '......uU.cCCcc.....', '.....uUUUCCcc......', '.....uUUUUuc.......', '....uuuUUuu........', '...juuuuuuuj.......', '..jjxxxxxxjj.......', '.jj.xcCCCcx........', 'jj..xCxxxCx........', 'j...xcCCCcx........', '.....xxxxx.........'], 1, 14],
+  tank: [['......uUUUUu...........', '.....uUUUUUUuu.........', '....uUUqqUUUUuccccccccC', '....uUUqqUUUUuccccccccc', '....juuuuuuuuj.........', '..uUUUUUUUUUUUUUUu.....', '.uUUUUUUUUUUUUUUUUu....', 'uuuuuuuuuuuuuuuuuuuu...', 'xxxxxxxxxxxxxxxxxxxx...', 'xCcxCcxCcxCcxCcxCcxx...', 'xcCxcCxcCxcCxcCxcCxx...', '.xxxxxxxxxxxxxxxxxx....'], -10, 12],
+  rockets: [['.........ccCcC.......', '.......ccCcCxcC......', '.....ccCcCxcCxc......', '...ccCcCxcCxcc.......', '...cCxcCxccuu........', '...ccxccuuuu...UUUu..', '....uuuuuuj...UaaaU..', '.jjjjjjjjjjjjjUaaaUu.', 'uUUUUUUUUUUUUUUUUUUUu', 'uuuuuuuuuuuuuuuuuuuuu', 'jxxxjjjjxxxjjjjxxxjj.', '.xCx....xCx....xCx...', '.xxx....xxx....xxx...'], -10, 13],
+});
 const small = new Map();
 function thing(name, mat, color) {
   const key = mat || color ? `${name}|${mat}|${color}` : name;
   let t = small.get(key);
   if (t) return t;
   const [rows, dx, dy] = THING[name], w = Math.max(...rows.map((r) => r.length)), h = rows.length, cv = Object.assign(document.createElement('canvas'), { width: w + 2, height: (h + 2) * 2 }), g = cv.getContext('2d');
-  const c3 = mat ? MATERIALS[mat].c : [COL.i, COL.I, '#ffffff'], P = { ...COL, m: c3[0], d: c3[1], l: c3[2], q: color || '#b8a888', ...(mat && { i: c3[0], I: c3[1] }) };
+  const c3 = mat ? MATERIALS[mat]?.c || oreColors(mat.slice(4)) : [COL.i, COL.I, '#ffffff'], P = { ...COL, m: c3[0], d: c3[1], l: c3[2], q: color || '#b8a888', ...(mat && { i: c3[0], I: c3[1] }) };
   const on = (x, y) => y >= 0 && y < h && x >= 0 && x < rows[y].length && rows[y][x] !== '.' && (rows[y][x] !== 'q' || color);
   for (let flip = 0; flip < 2; flip++) for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++) {
     const c = on(x, y) ? P[rows[y][x]] : on(x + 1, y) || on(x - 1, y) || on(x, y + 1) || on(x, y - 1) ? 'rgba(30,20,14,0.75)' : null;

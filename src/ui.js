@@ -1,12 +1,15 @@
 // DOM interface (section 22): top bar, event feed, inspector, toolbar with tabs and brush,
 // minimap, menus, dialogs and the F3 overlay. All text goes through i18n.js.
 import { CONFIG } from './config.js';
-import { BIOMES, PLANTS, MINERALS, TERRAIN_TOOLS, NATURE_TOOLS, INFO_TOOLS, MAP_MODES, MAP_TYPES, AGES, LIFE_TOOLS, SPECIES } from './data.js';
+import { BIOMES, PLANTS, MINERALS, MAP_MODES, MAP_TYPES, SPECIES } from './data.js';
 import { renderAnimal, renderPhylogeny } from './inspector_animal.js';
 import { renderPerson } from './inspector_person.js';
+import { renderTown, renderCountries } from './inspector_country.js';
+import { townAt } from './country_tools.js';
 import { TABS } from './tabs.js';
 import { animalSprite } from './sprite_art.js';
-import { BUILDINGS, indoors } from './town.js';
+import { BUILDINGS, indoors, building, workOf, eraOf } from './town.js';
+import { GOODS, bill } from './materials.js';
 
 // A creature button shows the animal's own sprite (sprite_art.js), like WorldBox.
 const creatureIcon = (k) => {
@@ -15,12 +18,14 @@ const creatureIcon = (k) => {
   return Object.assign(document.createElement('img'), { src: cv.toDataURL(), className: 'pxi creature', alt: '', draggable: false });
 };
 import { iconImg, iconURL, frameURL } from './icons.js';
+import { biomeIcon, mineralIcon } from './land_icons.js';
 import { airTemp, moonPhase, ageOf } from './climate.js';
 import { t, name, LANGUAGES, getLanguage } from './i18n.js';
 import { dateOf, elevKm, depthKm } from './world.js';
 import { latitude } from './worldgen.js';
 import { listSlots } from './save.js';
 
+const DISASTER_CAUSES = new Set(['blast', 'quake', 'rubble', 'wave', 'tornado', 'lightning', 'meteor', 'acid', 'radiation', 'black_hole', 'ray', 'fire', 'lava']);
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
@@ -52,14 +57,16 @@ export class UI {
     const g = this.game;
     // pixel icons for the fixed buttons, and the menu hand cursor as a CSS image
     for (const [id, icon] of [['shapeRound', 'round'], ['shapeSquare', 'square'], ['btnUndo', 'undo']]) $(id).replaceChildren(iconImg(icon, 1));
-    for (const [id, icon] of [['btnSave', 'save'], ['btnMenu', 'menu'], ['btnInspect', 'inspect'], ['btnLog', 'wb_log'], ['btnPhylo', 'phylogeny'], ['btnBack', 'wb_back'], ['btnSpeed', 'wb_speed'], ['selClear', 'wb_x'], ['feedClose', 'wb_x'], ['inspClose', 'wb_x']]) $(id).replaceChildren(iconImg(icon, 3));
+    for (const [id, icon] of [['btnSave', 'save'], ['btnMenu', 'menu'], ['btnInspect', 'inspect'], ['btnLog', 'wb_log'], ['btnPhylo', 'phylogeny'], ['btnCountries', 'countries'], ['btnBack', 'wb_back'], ['scrollL', 'wb_left'], ['scrollR', 'wb_right'], ['btnSpeed', 'wb_speed'], ['selClear', 'wb_x'], ['feedClose', 'wb_x'], ['inspClose', 'wb_x']]) $(id).replaceChildren(iconImg(icon, 3));
     $('btnSpeed').append(el('span', { className: 'spd' }));
     $('btnBack').addEventListener('click', () => { this.tab = 'main'; this.buildTabs(); this.buildTools(); });
+    this.bindScroll();
     $('btnPause').addEventListener('click', () => g.setSpeed(g.speedIndex ? 0 : g.lastSpeed || 1));
     $('btnSpeed').addEventListener('click', () => g.setSpeed(g.speedIndex >= CONFIG.SPEEDS.length - 1 || !g.speedIndex ? 1 : g.speedIndex + 1));
     $('btnInspect').addEventListener('click', () => { this.tab = 'other'; g.selectTool('inspect'); this.buildTabs(); });
     $('btnLog').addEventListener('click', () => $('feed').classList.toggle('hidden'));
     $('btnPhylo').addEventListener('click', () => this.openPhylogeny());
+    $('btnCountries').addEventListener('click', () => this.showCountries());
     $('feedClose').addEventListener('click', () => $('feed').classList.add('hidden'));
     $('inspClose').addEventListener('click', () => this.clearInspector());
     $('selClear').addEventListener('click', () => g.selectTool('inspect'));
@@ -147,55 +154,39 @@ export class UI {
     }));
   }
 
+  // What a power button is called, says about itself and looks like. on: a law or an age that is in force.
+  power(tool) {
+    const w = this.game.world, { id } = tool;
+    if (tool.species !== undefined) { const sp = name('species', SPECIES[tool.species].id); return { label: sp, desc: t('tool.spawn_creature.desc', { species: sp }), icon: () => creatureIcon(tool.species) }; }
+    if (tool.biome !== undefined) { const b = BIOMES[tool.biome], label = name('biome', b.id); return { label, desc: t(b.water ? 'tool.biomeSea.desc' : 'tool.biome.desc', { biome: label.toLowerCase() }), icon: () => biomeIcon(tool.biome) }; }
+    if (tool.mineral !== undefined) { const label = name('mineral', MINERALS[tool.mineral].id); return { label, desc: t('tool.mineral.desc', { mineral: label.toLowerCase() }), icon: () => mineralIcon(tool.mineral) }; }
+    if (tool.age) return { label: t(id.replace('_', '.')), desc: t(`${id.replace('_', '.')}.desc`), icon: (k) => iconImg(id, k), on: w?.state.age?.id === tool.age };
+    const on = id === 'age_lock' ? !!w?.state.ageLocked : id === 'law_disasters' ? !!w?.state.laws.naturalDisasters : undefined;
+    return { label: t(`tool.${id}`), desc: t(`tool.${id}.desc`), icon: (k) => iconImg(on === false ? `${id}_off` : id, k), on };
+  }
   buildTools() {
-    const g = this.game;
-    const tab = TABS.find((x) => x.id === this.tab), list = tab ? tab.tools : [];
+    const g = this.game, tab = TABS.find((x) => x.id === this.tab), box = $('tools'), kept = this.builtTab === this.tab ? box.scrollLeft : 0;
     const button = (tool) => {
-      // creature buttons are named after their species
-      const sp = tool.species !== undefined ? name('species', SPECIES[tool.species].id) : null;
-      const b = el('button', { title: sp ? t('tool.spawn_creature.desc', { species: sp }) : t(`tool.${tool.id}.desc`), className: g.tool === tool.id ? 'active' : '' },
-        sp ? creatureIcon(tool.species) : iconImg(tool.id, 2), el('span', { className: 'lbl', textContent: sp || t(`tool.${tool.id}`) }));
+      const { label, desc, icon, on } = this.power(tool);
       // WorldBox-style: icon-only squares; the name and description show in the window over the bar
-      const label = sp || t(`tool.${tool.id}`), desc = b.title;
-      b.setAttribute('aria-label', label); b.removeAttribute('title');
+      const b = el('button', { className: g.tool === tool.id || on ? 'active' : '' }, icon(2)); b.setAttribute('aria-label', label); if (on !== undefined) b.setAttribute('aria-pressed', on);
       b.addEventListener('mouseenter', () => this.showTip(label, desc));
       b.addEventListener('mouseleave', () => this.showTip());
       if (g.tool === tool.id) this.activeTip = [label, desc];
       // actions happen at once; everything else becomes the active tool
-      b.addEventListener('click', () => (tool.kind === 'action' ? g.natureAction(tool.id) : g.selectTool(tool.id)));
+      b.addEventListener('click', () => { if (this.dragged) return; if (tool.kind === 'action') g.action(tool); else g.selectTool(tool.id); });
       return b;
     };
-    // groups side by side, two buttons high, a divider between them (WorldBox)
-    $('tools').classList.toggle('hidden', !tab);
-    $('tools').replaceChildren(...(tab ? tab.groups : []).map((grp) => el('div', { className: 'grp' }, ...grp.map(button))));
+    // every category in a box of its own with its name over it, a divider between them (WorldBox)
+    $('toolbox').classList.toggle('hidden', !tab);
+    box.replaceChildren(...(tab ? tab.groups : []).map(({ cap, tools }) => el('section', { className: 'grp', ariaLabel: t(`grp.${cap}`) }, el('span', { className: 'cap' }, el('b', { textContent: t(`grp.${cap}`) })), ...tools.map(button))));
     // the selected power, bottom left, with a cross to drop it
-    const all = TABS.flatMap((x) => x.tools), cur = all.find((x) => x.id === g.tool && x.id !== 'inspect');
+    const cur = TABS.flatMap((x) => x.tools).find((x) => x.id === g.tool && x.id !== 'inspect'), tool = tab?.tools.find((x) => x.id === g.tool);
     $('selPower').classList.toggle('hidden', !cur);
-    if (cur) $('selIcon').replaceChildren(iconImg(cur.id, 3));
-    // picker row for the selected tool: biome, mineral, world age or species
-    const tool = list.find((x) => x.id === g.tool);
+    if (cur) $('selIcon').replaceChildren(this.power(cur).icon(3));
     if (!tool) this.activeTip = null;
     this.showTip();
-    const picker = tool && tool.picker;
-    $('pickRow').classList.toggle('hidden', !picker);
-    if (picker) {
-      const items = picker === 'biome' ? BIOMES.map((b, k) => [k, name('biome', b.id), b.palette[2]])
-        : picker === 'mineral' ? MINERALS.map((m, k) => [k, name('mineral', m.id), m.color])
-          : picker === 'species' ? SPECIES.map((sp, k) => [k, name('species', sp.id), sp.look[0]]).filter(([k]) => !SPECIES[k].tame)
-            : AGES.map((a, k) => [k, t(`age.${a.id}`), null]);
-      $('pickRow').replaceChildren(...items.map(([k, label, color]) => {
-        const current = picker === 'age' ? AGES[k].id === g.world?.state.age?.id : g.pick[picker] === k;
-        const b = el('button', { className: current ? 'active small' : 'small', title: picker === 'age' ? t(`age.${AGES[k].id}.desc`) : label },
-          color ? el('span', { className: 'swatch', style: `background:${color}` }) : '', label);
-        b.addEventListener('click', () => {
-          if (picker === 'age') g.natureAction('force_age', AGES[k].id); else g.pick[picker] = k;
-          this.buildTools();
-        });
-        return b;
-      }));
-    }
-    const brushTab = !!tool && (this.tab === 'drawing' ? tool.brush : tool.kind === 'brush');
-    $('brushRow').classList.toggle('hidden', !brushTab);
+    $('brushRow').classList.toggle('hidden', !(tool && (tool.brush || tool.kind === 'brush')));
     $('modeRow').classList.toggle('hidden', this.tab !== 'other');
     $('modes').replaceChildren(...MAP_MODES.map((m) => {
       const b = el('button', { textContent: t(`mode.${m}`), className: this.game.renderer.mode === m ? 'active small' : 'small' });
@@ -203,6 +194,47 @@ export class UI {
       return b;
     }));
     this.markBrush();
+    const fresh = this.builtTab !== this.tab; this.builtTab = this.tab; this.fitTools(); box.scrollLeft = kept;
+    const act = fresh && [...box.querySelectorAll('.active')].pop(); if (act && act.offsetLeft + act.offsetParent.offsetLeft > box.clientWidth) box.scrollLeft = act.offsetParent.offsetLeft; // open the tab where the picked power is
+    this.markScroll();
+  }
+  // Two rows of buttons; where that is wider than the screen, three rows of smaller ones; what still sticks out is
+  // reached with the wheel, by dragging the bar or with the arrows at its ends.
+  fitTools() {
+    const box = $('tools'); if ($('toolbox').classList.contains('hidden')) return;
+    box.classList.remove('dense'); if (innerWidth > CONFIG.NARROW_PX && box.scrollWidth > box.clientWidth + 2) box.classList.add('dense'); // not on a phone: too small for a finger
+    this.markScroll();
+  }
+  markScroll() { const box = $('tools'), end = box.scrollWidth - box.clientWidth; $('scrollL').classList.toggle('hidden', box.scrollLeft < 3); $('scrollR').classList.toggle('hidden', box.scrollLeft > end - 3); }
+  bindScroll() {
+    const box = $('tools'); let from = null;
+    box.addEventListener('scroll', () => this.markScroll());
+    box.addEventListener('wheel', (e) => { if (box.scrollWidth <= box.clientWidth) return; e.preventDefault(); box.scrollLeft += e.deltaY || e.deltaX; }, { passive: false });
+    box.addEventListener('pointerdown', (e) => { this.dragged = false; if (e.pointerType === 'mouse' && e.button === 0) from = [e.clientX, box.scrollLeft]; });
+    window.addEventListener('pointermove', (e) => { if (!from) return; if (Math.abs(e.clientX - from[0]) > CONFIG.TAP_SLOP_PX) this.dragged = true; if (this.dragged) box.scrollLeft = from[1] - (e.clientX - from[0]); });
+    window.addEventListener('pointerup', () => { from = null; setTimeout(() => { this.dragged = false; }, 0); });
+    for (const [id, dir] of [['scrollL', -1], ['scrollR', 1]]) $(id).addEventListener('click', () => box.scrollBy({ left: dir * box.clientWidth * 0.7, behavior: 'smooth' }));
+    new ResizeObserver(() => requestAnimationFrame(() => this.fitTools())).observe($('toolbox'));
+  }
+
+  // A disaster has struck by itself: a plate at the top says which; a click on it goes there.
+  alert(id, at) {
+    const p = $('alert'); clearTimeout(this.alertTimer);
+    p.replaceChildren(iconImg({ earthquake: 'quake', eruption: 'volcano', wildfire: 'fire' }[id] || id, 2), el('span', { textContent: t(`disaster.${id}`) }));
+    p.classList.remove('hidden'); p.classList.toggle('still', !at); p.onclick = () => { if (at) this.game.camera.centerOn(at[0] + 0.5, at[1] + 0.5); p.classList.add('hidden'); };
+    this.alertTimer = setTimeout(() => p.classList.add('hidden'), CONFIG.ALERT_MS);
+  }
+  // The dead and the fallen houses of a disaster come as one line of the log, not one line each. Returns true
+  // when the cause is a disaster's.
+  toll(cause, at, what) {
+    if (what === 'dead' && !DISASTER_CAUSES.has(cause)) return false;
+    const k = (this.tolls ||= { dead: 0, houses: 0, by: {}, at }); k[what]++; if (cause !== 'rubble') k.by[cause] = (k.by[cause] || 0) + 1; k.at = at;
+    if (!this.tollTimer) this.tollTimer = setInterval(() => {
+      if (this.tolls.dead + this.tolls.houses !== this.tollSeen) { this.tollSeen = this.tolls.dead + this.tolls.houses; return; } // still counting
+      const { dead, houses, by, at: spot } = this.tolls, main = Object.keys(by).sort((a, b) => by[b] - by[a])[0] || 'rubble'; clearInterval(this.tollTimer); this.tollTimer = null; this.tolls = null; this.tollSeen = 0;
+      this.log(dead && houses ? 'event.toll' : dead ? 'event.tollDead' : 'event.tollHouses', { toll: main, dead, houses }, spot);
+    }, 1500);
+    return true;
   }
 
   // The power window over the bar: the hovered power, else the selected one, else nothing.
@@ -236,7 +268,7 @@ export class UI {
     $('effective').textContent = want && g.effectiveSpeed < want * CONFIG.SLOW_WARNING_SHARE ? t('top.effective', { n: g.effectiveSpeed.toFixed(g.effectiveSpeed < 10 ? 1 : 0) }) : '';
     const n = g.world.people ? g.world.people.length : 0;
     if ($('pop').dataset.n !== String(n)) { $('pop').dataset.n = n; $('pop').title = t('top.pop', { n }); $('pop').textContent = n.toLocaleString(getLanguage()); }
-    if ((this.personId || this.animalId) && now - (this.lastPerson || 0) > 1000 && !$('inspector').matches(':active')) { this.lastPerson = now; this.renderInspector(); } // not while a button in it is held down
+    if ((this.personId || this.animalId || this.townId || this.countryList) && now - (this.lastPerson || 0) > 1000 && !$('inspector').matches(':active')) { this.lastPerson = now; this.renderInspector(); } // not while a button in it is held down
     const w = g.world;
     $('statBeasts').textContent = (w.animals ? w.animals.filter((a) => a.alive !== false).length : 0).toLocaleString(getLanguage());
     if (!this.lastDeaths || now - this.lastDeaths > 2000) { // counting the dead walks the registry: every 2 s is plenty
@@ -282,35 +314,50 @@ export class UI {
     if (best) return this.selectPerson(best.id);
     for (const a of w?.animals || []) { const d = Math.hypot(a.x - fx, a.y - 0.3 - fy); if (a.alive && a.st !== 'hide' && d < bestD) { bestD = d; best = a; } }
     if (best) return this.selectAnimal(best.id);
-    this.personId = null; this.game.renderer.selectedId = null; this.animalId = null; this.game.renderer.selectedAnimalId = null;
-    this.inspected = [x, y]; this.renderInspector();
+    this.personId = null; this.game.renderer.selectedId = null; this.animalId = null; this.game.renderer.selectedAnimalId = null; this.countryList = false;
+    this.inspected = [x, y]; this.townId = (w && townAt(w, x, y)?.id) || null; // a click on a country's land opens its window, the ground is a tab of it
+    this.renderInspector();
   }
   selectAnimal(id) {
-    this.personId = null; this.game.renderer.selectedId = null;
+    this.townId = null; this.countryList = false; this.personId = null; this.game.renderer.selectedId = null;
     this.animalId = id; this.game.renderer.selectedAnimalId = id;
     this.renderInspector();
   }
   selectPerson(id, center = false) {
-    this.animalId = null; this.game.renderer.selectedAnimalId = null;
+    this.townId = null; this.countryList = false; this.animalId = null; this.game.renderer.selectedAnimalId = null;
     this.personId = id; this.game.renderer.selectedId = id;
     const p = this.game.world.byId.get(id);
     if (center && p) this.game.camera.centerOn(p.x, p.y);
     this.renderInspector();
   }
+  // The window of a town and its country (inspector_country.js), or the list of all countries.
+  selectTown(id, tab) {
+    this.personId = null; this.animalId = null; this.game.renderer.selectedId = null; this.game.renderer.selectedAnimalId = null;
+    this.countryList = false; this.townId = id; if (tab) this.townTab = tab; if (tab !== 'tile') this.inspected = null;
+    this.renderInspector();
+  }
+  showCountries() {
+    const on = !this.countryList; this.clearInspector(); this.countryList = on; this.renderInspector();
+  }
   clearInspector() {
-    this.personId = null; this.animalId = null; this.inspected = null;
+    this.personId = null; this.animalId = null; this.inspected = null; this.townId = null; this.countryList = false;
     this.game.renderer.selectedId = null; this.game.renderer.selectedAnimalId = null;
     this.renderInspector();
   }
   renderInspector() {
     const g = this.game, body = $('inspectorBody');
     // WorldBox: the window shows only while something is inspected
-    $('inspector').classList.toggle('hidden', !g.world || !(this.personId || this.animalId || this.inspected));
+    $('inspector').classList.toggle('hidden', !g.world || !(this.personId || this.animalId || this.inspected || this.townId || this.countryList));
     if (g.world && this.personId && renderPerson(this, body, this.personId)) return;
     if (g.world && this.animalId && renderAnimal(this, body, this.animalId)) return;
+    if (g.world && this.countryList) return void renderCountries(this, body);
+    if (g.world && this.townId && renderTown(this, body, this.townId)) return;
     if (!g.world || !this.inspected) { body.replaceChildren(el('p', { textContent: t('inspector.empty') })); return; }
-    const [x, y] = this.inspected, w = g.world, i = y * w.size + x, tl = w.tiles;
-    if (x < 0 || y < 0 || x >= w.size || y >= w.size) return;
+    body.replaceChildren(...this.tileInfo(...this.inspected));
+  }
+  tileInfo(x, y) {
+    const w = this.game.world, i = y * w.size + x, tl = w.tiles;
+    if (x < 0 || y < 0 || x >= w.size || y >= w.size) return [];
     const h = tl.height[i], land = h >= CONFIG.SEA_LEVEL, b = BIOMES[tl.biome[i]];
     const rows = [
       [t('tile.biome'), el('span', {}, el('span', { className: 'swatch', style: `background:${b.palette[2]}` }), name('biome', b.id))],
@@ -324,6 +371,12 @@ export class UI {
     rows.push([t('tile.water'), t(`water.${tl.waterType[i]}`)]);
     if (tl.waterType[i] === 1) rows.push([t('tile.flow'), t(`dir.${tl.waterFlow[i]}`)]);
     if (tl.vegSpecies[i] !== 255) rows.push([t('tile.vegetation'), `${name('plant', PLANTS[tl.vegSpecies[i]].id)}, ${t('unit.pct', { n: tl.vegDensity[i] })}`]);
+    const house = tl.building[i] > 0 && building(w, tl.building[i]); // what stands here and what it was made of
+    if (house) {
+      const cost = bill(BUILDINGS[house.up || house.type], house.up ? eraOf(w.state.bands.find((o) => o.id === house.band) || {}) : house.era || 0), what = t(`building.${house.up || house.type}`);
+      rows.push([t('tile.building'), house.built && !house.up ? what : t('tile.site', { what, n: Math.floor(Math.min(1, house.work / workOf(house)) * 100) })]);
+      if (cost.some(Boolean)) rows.push([t('tile.madeOf'), cost.map((v, k) => v && `${GOODS[k] === 'stone' ? name('mineral', 'stone').toLowerCase() : t(`ctown.${GOODS[k]}`)} ${v}`).filter(Boolean).join(', ')]);
+    }
     if (tl.resource[i]) rows.push([t('tile.resource'), `${name('mineral', MINERALS[tl.resource[i] - 1].id)}, ${t('unit.units', { n: tl.resourceAmount[i] })}`]);
     rows.push([t('tile.airTemp'), t('unit.c', { n: airTemp(w, i, w.tick).toFixed(1) })]);
     if (land) rows.push([t('tile.soilWater'), t('unit.pct', { n: tl.soilWater[i] })]);
@@ -334,7 +387,7 @@ export class UI {
     if (tl.fire[i]) rows.push([t('tile.fire'), t('common.yes')]);
     if (tl.lava[i]) rows.push([t('tile.lava'), t('common.yes')]);
     if (tl.corruption[i]) rows.push([t('tile.corruption'), t('unit.pct', { n: Math.round(tl.corruption[i] / 2.55) })]);
-    body.replaceChildren(el('h4', { textContent: t('tile.title', { x, y }) }), el('dl', {}, ...rows.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, typeof v === 'object' ? v : String(v))])));
+    return [el('h4', { textContent: t('tile.title', { x, y }) }), el('dl', {}, ...rows.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, typeof v === 'object' ? v : String(v))]))];
   }
 
   // ---------- dialogs ----------
@@ -444,6 +497,7 @@ function localizeParams(p) {
   const out = { ...p };
   if ('season' in p) out.season = t(`season.${p.season}`);
   if ('cause' in p) out.cause = t(`cause.${p.cause}`);
+  if ('toll' in p) { const why = t(`cause.${p.toll}`); out.cause = why.charAt(0).toUpperCase() + why.slice(1); } // it opens the line
   if ('stage' in p) out.stage = t(`stage.${p.stage}`);
   if ('what' in p) out.what = t(`building.${p.what}`);
   if ('tool' in p) out.tool = t(`tool.${p.tool}`);

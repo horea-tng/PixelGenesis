@@ -81,7 +81,7 @@ function regional(c, field, x, y) {
 // Mean air temperature of tile i for the day containing tick (no daily cycle).
 export function dayTemp(w, i, tick) {
   const size = w.size, x = i % size, y = (i / size) | 0, dc = dayCache(w, tick);
-  return w.tiles.temperature[i] + dc.rowSeason[y] + w.state.climate.anomalyT + regional(dc, dc.regT, x, y) * CONFIG.REGIONAL_ANOMALY_C;
+  return w.tiles.temperature[i] + dc.rowSeason[y] + w.state.climate.anomalyT + w.state.climate.eventT + regional(dc, dc.regT, x, y) * CONFIG.REGIONAL_ANOMALY_C;
 }
 
 // Air temperature at the exact hour: day mean plus the daily cycle (dry places swing hardest).
@@ -97,26 +97,27 @@ export function airTemp(w, i, tick) {
 export function soilTarget(w, i, tick) {
   const size = w.size, x = i % size, y = (i / size) | 0, c = w.state.climate, age = ageOf(w), dc = dayCache(w, tick);
   const summer = Math.max(0, dc.rowSeason[y]) * CONFIG.SUMMER_DRYING;
-  const m = w.tiles.moisture[i] + c.moistShift + c.anomalyM + regional(dc, dc.regM, x, y) * CONFIG.REGIONAL_ANOMALY_M - summer;
+  const m = w.tiles.moisture[i] + c.moistShift + c.anomalyM + c.eventM + regional(dc, dc.regM, x, y) * CONFIG.REGIONAL_ANOMALY_M - summer;
   return Math.max(0, Math.min(100, m));
 }
 
-// Climate system (hourly): wind drifts, anomalies wander, the long-term shift follows the world age.
+// Climate system (hourly): wind drifts, anomalies wander, droughts, heat waves and harsh winters set in and pass
+// within a day, the long-term shift follows the world age.
 export function climateSystem() {
   return {
     name: 'climate',
     every: TICKS_PER_HOUR,
-    init() {},
+    init(w) { w.state.climate.eventT ??= 0; w.state.climate.eventM ??= 0; },
     tick(w) {
       const c = w.state.climate, r = w.rng, age = ageOf(w);
       c.windDir += r.range(-CONFIG.WIND_DRIFT, CONFIG.WIND_DRIFT);
       c.windSpeed += (r.range(CONFIG.WIND_MIN, CONFIG.WIND_MAX) - c.windSpeed) * 0.05;
-      // anomalies: mean-reverting random walks (droughts and wet years emerge over months)
-      const timers = w.state.timers;
-      const forcedT = (timers.harsh_winter > w.tick ? -CONFIG.HARSH_WINTER_C : 0) + (timers.heat_wave > w.tick ? CONFIG.HEAT_WAVE_C : 0);
-      const forcedM = timers.drought > w.tick ? -CONFIG.DROUGHT_MOISTURE : 0;
-      c.anomalyT += (forcedT - c.anomalyT) * CONFIG.ANOMALY_REVERT + r.range(-1, 1) * CONFIG.ANOMALY_STEP_C;
-      c.anomalyM += (forcedM - c.anomalyM) * CONFIG.ANOMALY_REVERT + r.range(-1, 1) * CONFIG.ANOMALY_STEP_M;
+      // anomalies: mean-reverting random walks (dry and wet years emerge over months)
+      c.anomalyT += -c.anomalyT * CONFIG.ANOMALY_REVERT + r.range(-1, 1) * CONFIG.ANOMALY_STEP_C;
+      c.anomalyM += -c.anomalyM * CONFIG.ANOMALY_REVERT + r.range(-1, 1) * CONFIG.ANOMALY_STEP_M;
+      const on = (id) => w.state.timers[id] > w.tick;
+      c.eventT += ((on('harsh_winter') ? -CONFIG.HARSH_WINTER_C : on('heat_wave') ? CONFIG.HEAT_WAVE_C : 0) - c.eventT) * CONFIG.EVENT_ONSET;
+      c.eventM += ((on('drought') ? -CONFIG.DROUGHT_MOISTURE : on('heat_wave') ? -CONFIG.HEAT_WAVE_DRIES : 0) - c.eventM) * CONFIG.EVENT_ONSET;
       // the long-term climate (used by biomes) moves toward the age's shift over years
       c.tempShift += (age.tempShift - c.tempShift) * CONFIG.CLIMATE_SHIFT_RATE;
       c.moistShift += (age.moistShift - c.moistShift) * CONFIG.CLIMATE_SHIFT_RATE;

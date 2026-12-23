@@ -1,12 +1,12 @@
 // God powers (section 20). Phase 1: the Terrain tab; phase 2: the Nature tab's brushes (paint any
-// biome, plant trees, bushes, crops and flowers, fertilize, place minerals, seed corruption, enchant
-// land). Brush sizes 1-20, round or square, click or drag, Shift for straight lines, and undo for
-// the last 10 edits. Every edit re-derives the touched tiles with the world rules (world.js).
-// Cloud stamps and the instant actions (weather control, skip to day or night, force an age) are
-// in main.js, which owns time and the camera.
+// biome, plant trees, bushes, crops and flowers, fertilize, place minerals, seed corruption). Brush
+// sizes 1-20, round or square, click or drag, Shift for straight lines, and undo for the last 10
+// edits. Every edit re-derives the touched tiles with the world rules (world.js).
+// Cloud stamps and the instant actions (weather control, skip to day or night, world ages) are in
+// main.js, which owns time and the camera; disasters and bombs are in disaster_tools.js.
 import { CONFIG } from './config.js';
 import { TERRAIN_TOOLS, NATURE_TOOLS, BIOMES, BIOME, PLANT } from './data.js';
-import { TILE_FIELDS, WATER, PAINT, DIRS, deriveTile, computeGroundwater } from './world.js';
+import { TILE_FIELDS, WATER, PAINT, SPECIAL, DIRS, deriveTile, computeGroundwater } from './world.js';
 import { addVolcano } from './worldgen.js';
 import { noise2, ridged } from './noise.js';
 import { hash01 } from './rng.js';
@@ -215,15 +215,15 @@ export class Powers {
     });
   }
 
-  do_volcano(x, y, s, out) {
+  do_volcano(x, y, s, out) { // a broad low cone: the mountain itself is drawn standing on it (disaster_art.js), the slope carries its lava away
     const w = this.world, h = w.tiles.height, R = CONFIG.VOLCANO_RADIUS;
     this.brush(x, y, R, 'round', (i, tx, ty) => {
-      const goal = SEA + 20 + (1 - Math.hypot(tx - x, ty - y) / (R + 0.5)) * 90;
+      const goal = SEA + CONFIG.VOLCANO_SLOPE[0] + (1 - Math.hypot(tx - x, ty - y) / (R + 0.5)) * CONFIG.VOLCANO_SLOPE[1];
       this.remember(i);
       if (goal > h[i]) this.setHeight(i, goal);
       out.push(i);
     });
-    addVolcano(w, x, y);
+    addVolcano(w, x, y, null, true);
   }
 
   do_river(x, y, s, out) {
@@ -265,12 +265,14 @@ export class Powers {
   do_sand(x, y, s, out) { this.paint(x, y, s, out, PAINT.SAND); }
   do_dirt(x, y, s, out) { this.paint(x, y, s, out, PAINT.DIRT); }
 
-  do_eraser(x, y, s, out) {
-    const t = this.world.tiles;
+  do_eraser(x, y, s, out) { // a volcano goes when its crater is rubbed out, and so does the rock it left
+    const w = this.world, t = w.tiles;
+    w.volcanoes = w.volcanoes.filter((v) => Math.hypot(v.x - x, v.y - y) > s.size + 0.5);
     this.brush(x, y, s.size, s.shape, (i) => {
       if (t.height[i] < SEA) return;
       this.remember(i);
       t.paint[i] = PAINT.NONE;
+      if (t.special[i] === SPECIAL.VOLCANIC) t.special[i] = SPECIAL.NONE;
       if (t.waterType[i] === WATER.FRESH) { t.waterType[i] = WATER.NONE; t.waterDepth[i] = 0; t.waterFlow[i] = 0; }
       out.push(i);
     });
@@ -374,18 +376,6 @@ P.do_corruption_seed = function (x, y, s, out) {
     if (!isLand(t, i)) return;
     this.remember(i);
     t.corruption[i] = Math.max(t.corruption[i], 200);
-    out.push(i);
-  });
-};
-
-P.do_enchant_land = function (x, y, s, out) {
-  const w = this.world, t = w.tiles;
-  this.brush(x, y, s.size, s.shape, (i) => {
-    if (!isLand(t, i)) return;
-    this.remember(i);
-    t.corruption[i] = 0;
-    t.paint[i] = PAINT.BIOME + BIOME.enchanted_forest;
-    deriveTile(w, i, true);
     out.push(i);
   });
 };

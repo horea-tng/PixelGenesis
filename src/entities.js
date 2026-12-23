@@ -12,6 +12,7 @@ import { createMind, serializeMind, deserializeMind } from './mind.js';
 import { createBand, joinBand, leaveBand, bandOf, addGrave } from './settlement.js';
 import { onDeath } from './social.js';
 import { noGear, outfit, credit, estate, label } from './items.js';
+import { gain } from './materials.js';
 
 export const TICKS_PER_YEAR = TICKS_PER_DAY * CONFIG.DAYS_PER_MONTH * CONFIG.MONTHS_PER_YEAR;
 // People live faster than the calendar (Decision 2026-12-22 Fast history): childhood runs CHILD_PACE and
@@ -64,7 +65,7 @@ export function createPerson(w, rng, o) {
     ai: { task: null, path: null, pathGoal: -1, pause: 0, fails: 0, act: 1.4, date: null, caredBy: null, carrying: null, carriedBy: null },
     bubble: null, emote: null,
     // set by the systems; listed here so every person has the same shape (the engine reads them much faster)
-    age: 0, stage: 'adult', health: 100, v: 0, soldier: null, affairWith: null, f: 0, body: null, mind: null,
+    age: 0, stage: 'adult', health: 100, v: 0, run: 0, soldier: null, host: 0, trek: 0, left: 0, fled: 0, move: null, affairWith: null, f: 0, body: null, mind: null,
   };
   p.name.last = surname(culture, father, mother, rng);
   const ageYears = ageOf(w, p);
@@ -217,7 +218,7 @@ export function spawnPerson(w, rng, x, y, o = {}) {
   const p = createPerson(w, rng, { sex: o.sex, birth: yearsAgo(w, o.age ?? rng.range(18, 30)), cultureId: band.cultureId, x: at[0] + rng.range(-1, 1), y: at[1] + rng.range(-1, 1), ...o.extra });
   joinBand(w, p, band);
   outfit(w, rng, p, band.era || 0);
-  band.store += CONFIG.SETTLER_KCAL; band.wood = (band.wood || 0) + CONFIG.SETTLER_WOOD; // everyone placed brings provisions and poles for a hut, so the first days go into building
+  band.store += CONFIG.SETTLER_KCAL; gain(band, 0, CONFIG.SETTLER_WOOD); // everyone placed brings provisions and poles for a hut, so the first days go into building
   return p;
 }
 
@@ -248,7 +249,7 @@ export function spawnFamily(w, rng, x, y, o = {}) {
   let age = Math.max(0.2, ageF - rng.range(18, 22));
   for (let k = 0; k < n && age > 0.1; k++) {
     const kid = createPerson(w, rng, { birth: yearsAgo(w, age), motherId: mom.id, fatherId: dad.id, cultureId: mom.cultureId, x: mom.x + rng.range(-1, 1), y: mom.y + rng.range(-1, 1) });
-    joinBand(w, kid, bandOf(w, mom), mom.homeId);
+    joinBand(w, kid, bandOf(w, mom), mom.homeId); outfit(w, rng, kid, bandOf(w, mom).era || 0);
     kids.push(kid);
     age -= rng.range(2.5, 4.5);
   }
@@ -272,7 +273,7 @@ export function spawnTribe(w, rng, x, y) {
   const founder = all.find((p) => p.spouseId);
   const elder = createPerson(w, rng, { sex: rng.chance(0.5) ? 'F' : 'M', birth: yearsAgo(w, rng.range(52, 64)), cultureId: band.cultureId, x: band.campX, y: band.campY });
   if (founder) { founder.motherId = elder.sex === 'F' ? elder.id : founder.motherId; founder.fatherId = elder.sex === 'M' ? elder.id : founder.fatherId; elder.children.push(founder.id); }
-  joinBand(w, elder, band);
+  joinBand(w, elder, band); outfit(w, rng, elder, band.era || 0);
   all.push(elder);
   while (all.length < CONFIG.TRIBE_MIN) { const p = spawnPerson(w, rng, band.campX, band.campY, { band, age: rng.range(15, 30) }); if (!p) break; all.push(p); }
   return all;
@@ -312,6 +313,7 @@ export function deserializePeople(w, data) {
     const p = { gear: noGear(), kills: 0, shot: null, hurt: -99, ...s, genome, looks: looks(genome), skills: Float32Array.from(s.skills), rel: new Map(s.rel), body: deserializeBody(s.body), mind: deserializeMind(s.mind) };
     w.people.push(p);
     w.byId.set(p.id, p);
+    if (!s.gear) outfit(w, w.rng, p, bandOf(w, p)?.era || 0); // a save from before people owned things
   }
   if (data.grid) w.grid = new Map(data.grid.map(([k, ids]) => [k, ids.map((id) => w.byId.get(id)).filter((p) => p && p.alive)]));
   else rebuildGrid(w);

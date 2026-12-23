@@ -30,10 +30,10 @@ export const TILE_FIELDS = [
   ['snow', Uint8Array], // snow depth (phase 2)
   ['ice', Uint8Array], // ice thickness (phase 2)
   ['corruption', Uint8Array], // 0-255 (phase 2)
-  ['radiation', Uint8Array], // 0-255 (phase 9)
+  ['radiation', Uint8Array], // 0-255, what an atomic bomb leaves behind; fades by the day
   ['waste', Uint8Array], // 0-255 (phase 6)
-  ['decals', Uint8Array], // bit flags: 1 blood, 2 ash, 4 footprints
-  ['paint', Uint8Array], // surface painted by a tool: 0 none, 1 dirt, 2 sand
+  ['decals', Uint8Array], // bit flags, see DECAL: 1 blood, 2 ash, 4 footprints, 8 acid, 16 a crack in the ground, 32 a burnt trunk, 64 a street was torn up here (not drawn: nobody builds on it until it is mended)
+  ['paint', Uint8Array], // surface painted by a tool: 0 none, 1 dirt, 2 sand, 3 a crater, 10 and up a biome
   ['special', Uint8Array], // generated rare-biome seed: 0 none, 1 mushroom, 2 crystal, 3 enchanted, 4 volcanic, 5 ash
   // ---- added in save format 2 (phase 2) ----
   ['soilWater', Uint8Array], // 0-100, water in the soil now (rain, melt, drought); moisture is the long-term climate
@@ -43,7 +43,8 @@ export const TILE_FIELDS = [
   ['dryDays', Uint8Array], // consecutive very dry days on bare ground (desertification counter)
 ];
 export const WATER = { NONE: 0, FRESH: 1, SALT: 2 };
-export const PAINT = { NONE: 0, DIRT: 1, SAND: 2, BIOME: 10 }; // BIOME + biome index = painted biome
+export const DECAL = { BLOOD: 1, ASH: 2, FOOTPRINTS: 4, ACID: 8, CRACK: 16, STUMP: 32, TORN: 64 };
+export const PAINT = { NONE: 0, DIRT: 1, SAND: 2, CRATER: 3, BIOME: 10 }; // CRATER: blown bare, grows over by itself; BIOME + biome index = painted biome
 export const SPECIAL = { NONE: 0, MUSHROOM: 1, CRYSTAL: 2, ENCHANTED: 3, VOLCANIC: 4, ASH: 5 };
 // Flow directions 1-8 (0 = still): E, SE, S, SW, W, NW, N, NE.
 export const DIRS = [[0, 0], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
@@ -63,15 +64,16 @@ export function createWorld({ size = CONFIG.DEFAULT_MAP_SIZE, seed = '1', name =
     volcanoes: [], // [{x, y}]
     // JSON state shared by systems and saved whole: climate, world age, clouds, laws, timers
     state: {
-      climate: { tempShift: 0, moistShift: 0, anomalyT: 0, anomalyM: 0, windDir: 0, windSpeed: 1 },
+      climate: { tempShift: 0, moistShift: 0, anomalyT: 0, anomalyM: 0, eventT: 0, eventM: 0, windDir: 0, windSpeed: 1 },
       age: null, ageHistory: [], clouds: [], nextCloudId: 1,
-      fires: [], floods: [], lava: [], lavaSources: [], steam: 0, // active tiles of fire, floods and lava
+      fires: [], floods: [], lava: [], steam: 0, // active tiles of fire, floods and lava
+      hazards: [], // disasters under way: quakes, waves, tornadoes, falling rocks (disasters.js)
       laws: { naturalDisasters: settings.naturalDisasters !== false },
       timers: {}, // effect name -> tick it ends (bountiful year, eclipse, comet, drought...)
       // people (phases 4 and 5): living people sit in world.people (runtime arrays saved by the people system)
       cultures: [], nextCultureId: 1, bands: [], nextBandId: 1, nextPersonId: 1, graves: [], secrets: [], nextSecretId: 1,
     },
-    vis: new Uint16Array(n), // last baked visual key per tile (runtime only, see touch)
+    vis: new Uint32Array(n), // last baked visual key per tile (runtime only, see touch)
     dirtyChunks: new Uint8Array((size / CONFIG.CHUNK_TILES) ** 2), // chunks the renderer must redraw
     noiseSalt: seedToInts(`${seed}:tiles`)[0] & 0x7fffffff, // salt for tile-level noise in biome rules
   };
@@ -150,7 +152,7 @@ export function biomeFor(w, i) {
     if (pb < BIOMES.length && !BIOMES[pb].water) return pb;
   }
   if (t.corruption[i] >= 128) return BIOME.corrupted;
-  if (t.paint[i] === PAINT.DIRT) return BIOME.bare_dirt;
+  if (t.paint[i] === PAINT.DIRT || t.paint[i] === PAINT.CRATER) return BIOME.bare_dirt;
   const coast = isCoast(w, x, y);
   if (t.paint[i] === PAINT.SAND) return coast ? BIOME.beach : BIOME.desert;
   const sp = t.special[i];
@@ -263,11 +265,31 @@ export function visualKey(w, i) {
   const age = t.treeAge[i] === 0 ? 0 : t.treeAge[i] < 3 ? 1 : t.treeAge[i] < CONFIG.TREE_MATURE_YEARS ? 2 : 3;
   const flood = t.flood[i] === 0 ? 0 : t.flood[i] < 20 ? 1 : 2;
   return snow | (dry << 2) | (veg << 4) | (age << 6) | (flood << 8) | ((t.fire[i] ? 1 : 0) << 10)
-    | ((t.lava[i] ? 1 : 0) << 11) | ((t.ice[i] > 40 ? 1 : 0) << 12) | ((t.decals[i] & 3) << 13);
+    | ((t.lava[i] ? 1 : 0) << 11) | ((t.ice[i] > 40 ? 1 : 0) << 12) | ((t.radiation[i] > CONFIG.RADIATION_SHOWS ? 1 : 0) << 15)
+    | ((t.decals[i] & (DECAL.BLOOD | DECAL.ASH | DECAL.ACID | DECAL.CRACK | DECAL.STUMP)) << 13); // bit 15 of it, the footprints, is not drawn: the radiation sits there
 }
 export function touch(w, i) {
   const k = visualKey(w, i);
   if (k !== w.vis[i]) { w.vis[i] = k; markChunk(w, i); }
+}
+
+// Every tile within r of (x, y), whole tiles: fn(index, distance, x, y). Used by disasters and powers.
+export function around(w, x, y, r, fn) {
+  const s = w.size, R = Math.ceil(r);
+  for (let yy = Math.max(0, y - R); yy <= Math.min(s - 1, y + R); yy++) for (let xx = Math.max(0, x - R); xx <= Math.min(s - 1, x + R); xx++) {
+    const d = Math.hypot(xx - x, yy - y);
+    if (d <= r) fn(yy * s + xx, d, xx, yy);
+  }
+}
+// The land in a box was moved: its water, groundwater and biomes follow, and the map redraws it.
+export function reshaped(w, x0, y0, x1, y1) {
+  const s = w.size;
+  computeGroundwater(w, x0, y0, x1, y1);
+  for (let y = Math.max(0, y0); y <= Math.min(s - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(s - 1, x1); x++) {
+    const i = y * s + x;
+    deriveTile(w, i);
+    touch(w, i); markChunk(w, i);
+  }
 }
 
 // Groundwater (section 2, step 7) for the box x0..x1, y0..y1: high near fresh water, higher in wet land.

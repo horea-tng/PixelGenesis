@@ -1,7 +1,8 @@
 // Kingdom territory on the map, WorldBox style: each kingdom's land washed in its colour, strongly
 // zoomed out and barely close up, with a line where it ends.
 import { CONFIG } from './config.js';
-import { kingdomById, territory } from './kingdoms.js';
+import { kingdomById } from './kingdoms.js';
+import { lands, territory } from './land.js';
 
 let cache = null; // { version, size, fill: canvas, edge: canvas }
 const rgb = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
@@ -25,13 +26,13 @@ function bake(w) {
     fd.data.set([r, g, b, rim ? 255 : 140], i * 4); // zoomed out the last tile stands for the line
   }
   fill.getContext('2d').putImageData(fd, 0, 0);
-  cache = { version: w.terr.version, size: s, world: w, fill, edge };
+  cache = { version: w.terr.version, size: s, world: w, fill, edge, at: performance.now() };
 }
 
 export function drawTerritory(ctx, w, camera) {
   if (!w.state.kingdoms?.length) return;
-  if (!w.terr) territory(w); // a world just loaded: lands are rebuilt from its towns
-  if (!cache || cache.world !== w || cache.version !== w.terr.version || cache.size !== w.size) bake(w);
+  if (w.terr?.made !== lands(w).version) territory(w); // a world just loaded, or land that changed while the game stands still
+  if (!cache || cache.world !== w || cache.size !== w.size || (cache.version !== w.terr.version && performance.now() - cache.at > CONFIG.TERRITORY_REDRAW_MS)) bake(w); // borders move by the hour: not on every frame at high speed
   const [x0, y0] = camera.tileToScreen(0, 0), [x1, y1] = camera.tileToScreen(w.size, w.size);
   ctx.save(); ctx.imageSmoothingEnabled = false;
   const near = Math.min(1, Math.max(0, (camera.scale() - 5) / 16));

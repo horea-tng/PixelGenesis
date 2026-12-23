@@ -10,12 +10,14 @@ import { skill, gainXp } from './skills.js';
 import { bandOf } from './settlement.js';
 import { buildingsOf } from './town.js';
 import { cultureOf, placeName } from './culture.js';
+import { TICKS_PER_DAY } from './world.js';
+import { gain } from './materials.js';
 
 export const SLOTS = ['weapon', 'shield', 'helmet', 'armor', 'boots', 'ring', 'amulet', 'tool'];
 export const noGear = () => ({ weapon: null, shield: null, helmet: null, armor: null, boots: null, ring: null, amulet: null, tool: null });
-const JOB_TOOL = { gatherer: 'sickle', fisher: 'rod', hunter: 'knife', woodcutter: 'axe', miner: 'pick', builder: 'hammer', farmer: 'hoe', toolmaker: 'hammer', smith: 'hammer', healer: 'satchel', leader: null, guard: null };
+const JOB_TOOL = { gatherer: 'sickle', fisher: 'rod', hunter: 'knife', woodcutter: 'axe', miner: 'pick', builder: 'hammer', farmer: 'hoe', toolmaker: 'hammer', smith: 'hammer', healer: 'satchel', explorer: 'satchel', artisan: 'knife', worker: 'hammer', merchant: null, priest: null, teacher: null, clerk: null, leader: null, guard: null };
 const COST = { weapon: 1, shield: 1, helmet: 1, armor: 2, ring: 0.2, amulet: 0.2, tool: 0.6 }; // units of metal
-const HASTE = { weapon: 1.5, boots: 0.6, ring: 0.5, amulet: 0.4, toy: 0.4 }; // what a smith sees to first
+const HASTE = { helmet: 3, armor: 3, shield: 2, weapon: 1.5, boots: 0.6, ring: 0.5, amulet: 0.4, toy: 0.4 }; // what a smith sees to first: whoever guards the town
 const typesOf = (slot, era) => Object.keys(TYPES).filter((t) => TYPES[t].slot === slot && TYPES[t].from <= era && TYPES[t].to >= era);
 
 // ---------- what an item is worth ----------
@@ -28,7 +30,10 @@ export function power(it) { // never changes for one item, and is asked for ofte
 const worth = (it) => power(it) * (0.6 + 0.4 * it.dur);
 const archer = (p) => p.job === 'hunter' || p.id % 3 === 0; // a third of the men are bowmen, and all hunters
 const bow = (it) => TYPES[it.type].shot && !TYPES[it.type].plain;
-const dated = (it, era) => TYPES[it.type].to < era && !it.name && (TYPES[it.type].slot !== 'amulet' || it.q < 3); // nobody makes such things any more; masterly jewels stay in the family
+const jewel = (type) => TYPES[type].slot === 'ring' || TYPES[type].slot === 'amulet';
+const lastOf = (type, mat) => (TYPES[type].plain || jewel(type) ? 9 : MATS[mat].last ?? 9); // a copper ring is never old-fashioned, a copper axe is
+// Nobody makes such things any more: of a type or a material of a bygone age. Masterly jewels stay in the family; what has a name is carried one age longer.
+export const dated = (it, era) => { const e = it.name ? era - 1 : era; return (TYPES[it.type].to < e || lastOf(it.type, it.mat) < e) && (TYPES[it.type].slot !== 'amulet' || it.q < 3); };
 const valueTo = (p, it, era) => worth(it) * (it.name ? 1.5 : 1) * (dated(it, era) ? 0.3 : 1) * (TYPES[it.type].slot === 'weapon' && !TYPES[it.type].plain ? (bow(it) === archer(p) ? 1.3 : 0.7) : 1);
 // Power of an ordinary new thing in this era: what is far below it is due for replacement.
 const std = new Map();
@@ -78,9 +83,9 @@ export function makeItem(w, rng, type, mat, maker = null, craft = 4, luck = 0) {
   return it;
 }
 function nameIt(w, rng, it, who, kind) { const c = cultureOf(w, who?.cultureId) || w.state.cultures[0]; it.name = { k: kind, w: placeName(c, rng), who: who?.name.first || '' }; }
-// The best material the town can pay for (a store without a smithy has only stone, wood, bone and hide).
+// The best material of the age that the town can pay for: once stone and bone have had their day, no metal means no tools.
 function material(band, type, era, rng) {
-  const T = TYPES[type], cost = COST[T.slot] || 0, ok = T.mats.filter((m) => { const M = MATS[m]; return (M.era || 0) <= era && (!M.ore || (band.ores?.[M.ore] || 0) >= cost || (!M.rare && (band.metal || 0) >= cost * (M.dear || 1))); });
+  const T = TYPES[type], cost = COST[T.slot] || 0, ok = T.mats.filter((m) => { const M = MATS[m]; return (M.era || 0) <= era && lastOf(type, m) >= era && (!M.ore || (band.ores?.[M.ore] || 0) >= cost || (!M.rare && (band.metal || 0) >= cost * (M.dear || 1))); });
   if (!ok.length) return null;
   if (T.slot !== 'ring' && T.slot !== 'amulet') return ok[ok.length - 1];
   const fine = ok.filter((m) => MATS[m].ore); // jewellers use whatever metal or stone comes to hand
@@ -100,7 +105,7 @@ export function forge(w, p, band, rng) {
     need[key]--;
     const all = (TYPES[key] ? [key] : typesOf(key, era)).map((t) => [t, material(band, t, era, rng)]).filter(([, m]) => m);
     const shots = all.filter(([t]) => TYPES[t].shot), blades = all.filter(([t]) => !TYPES[t].shot), from = shots.length && (!blades.length || rng.chance(0.35)) ? shots : blades;
-    if (!from.length) continue;
+    if (!from.length) { band.noMetal = Math.floor(w.tick / TICKS_PER_DAY); continue; } // nothing to make it of: the miners know
     const [type, mat] = rng.pick(from), level = Math.max(skill(p, 'smithing'), skill(p, 'carpentry') * 0.6);
     pay(band, type, mat);
     const it = makeItem(w, rng, type, mat, p, level, p.mind?.inspired ? 0.5 : 0);
@@ -117,15 +122,16 @@ export const lacks = (p, era) => (p.age >= 13 && (!p.gear.tool || toyish(p)) && 
 export function craftOwn(w, p, band, rng) {
   const slot = lacks(p, 0);
   if (toyish(p) && band) (band.armory ||= []).push(p.gear.tool); // for the next child
-  if (slot) put(p, slot, makeItem(w, rng, slot === 'tool' ? JOB_TOOL[p.job] || 'knife' : rng.pick(typesOf('weapon', 0)), 'stone', p, skill(p, 'carpentry')));
+  const era = band?.era || 0, type = slot === 'tool' ? JOB_TOOL[p.job] || 'knife' : slot && rng.pick(typesOf('weapon', era)); // later people barter for the metal
+  if (slot) put(p, slot, makeItem(w, rng, type, TYPES[type].mats.find((m) => (MATS[m].era || 0) <= era && lastOf(type, m) >= era) || TYPES[type].mats[0], p, skill(p, 'carpentry')));
   gainXp(p, 'carpentry', CONFIG.FORGE_HOURS);
 }
 // Who feels like making something beautiful carves an amulet, for someone at home who has none or for themselves.
 export function carve(w, p, band, rng) {
   const to = [p.spouseId, ...p.children, p.id].map((id) => alive(w, id)).find((o) => o && o.age >= 6 && !o.gear.amulet);
-  if (!to) return;
-  const mat = material(band || {}, 'amulet', band?.era || 0, rng);
-  pay(band, 'amulet', mat);
+  if (!to || (band?.era || 0) > TYPES.amulet.to) return;
+  const mat = material(band || {}, 'amulet', band?.era || 0, rng) || 'bone';
+  if (band) pay(band, 'amulet', mat);
   put(to, 'amulet', makeItem(w, rng, 'amulet', mat, p, skill(p, 'art')));
 }
 // What people bring along when they first come: arms for the men, a tool for everyone.
@@ -157,7 +163,7 @@ function wants(p, slot, band, era) {
 // The town's store hands things out once a day and when an army is raised: fighters choose first, what they
 // give up goes to the next. band.need: what is still missing, for the smiths.
 export function handOut(w, band, members) {
-  const era = band.era || 0, n = members.length, need = {}, shelf = {}, kept = (it) => !!it.name, keyOf = (it) => (TYPES[it.type].slot === 'tool' ? it.type : TYPES[it.type].slot);
+  const era = band.era || 0, n = members.length, need = {}, shelf = {}, kept = (it) => !!it.name && !dated(it, era), keyOf = (it) => (TYPES[it.type].slot === 'tool' ? it.type : TYPES[it.type].slot);
   const back = (it) => (shelf[keyOf(it)] ||= []).push(it);
   for (const it of band.armory || []) back(it);
   const rank = (p) => (p.soldier ? 0 : p.id === band.chiefId ? 1 : p.job === 'guard' ? 2 : p.job === 'hunter' ? 3 : 4);
@@ -174,17 +180,23 @@ export function handOut(w, band, members) {
     }
   }
   if (era > 0 && band.smithy) for (const k of ['weapon', 'shield', 'helmet', 'armor']) { const more = Math.ceil(n * CONFIG.ARMORY_SPARE) - (shelf[k]?.length || 0); if (more > 0 && (k !== 'shield' || era < 5)) need[k] = (need[k] || 0) + more * 0.5; } // for the day war comes
-  // the store keeps the best; the rest is melted down
-  const rest = Object.values(shelf).flat().map((it) => [it, (it.name ? 99 : 0) + worth(it) * (dated(it, era) ? 0.3 : 1) / (standard(keyOf(it), era) || 9)]).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id).map(([it]) => it);
-  for (const it of rest.splice(Math.ceil(n * CONFIG.ARMORY_MAX) + 4)) if (MATS[it.mat].ore && !MATS[it.mat].rare && !MATS[it.mat].dear) band.metal = (band.metal || 0) + (COST[TYPES[it.type].slot] || 0) * 0.5;
+  // the store keeps the best; the rest, and whatever is of an age before the last, is melted down
+  const melt = (it) => { if (MATS[it.mat].ore && !MATS[it.mat].rare && !MATS[it.mat].dear) band.metal = (band.metal || 0) + (COST[TYPES[it.type].slot] || 0) * 0.5; };
+  const rest = Object.values(shelf).flat().filter((it) => it.name || !dated(it, era - 1) || melt(it)).map((it) => [it, (it.name ? 99 : 0) + worth(it) * (dated(it, era) ? 0.3 : 1) / (standard(keyOf(it), era) || 9)]).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id).map(([it]) => it);
+  rest.splice(Math.ceil(n * CONFIG.ARMORY_MAX) + 4).forEach(melt);
   band.armory = rest; band.need = need;
 }
 export function itemsDay(w, band, members) {
   if (!members.length) return;
   const n = members.length, has = (t) => buildingsOf(w, band).find((b) => b.built && b.type === t);
   band.smithy = !!(band.settled && (has('factory') || has('blacksmith')));
-  if (band.era) band.metal = Math.min(Math.max(band.metal || 0, n * CONFIG.METAL_KEEP), (band.metal || 0) + n * (CONFIG.METAL_PEDDLER + (has('market') ? CONFIG.METAL_MARKET : 0) + (has('mine') ? CONFIG.METAL_MINE : 0)));
+  const short = n * CONFIG.STORE_PER_PERSON[2] - (band.metal || 0);
+  if (band.era && short > 0) gain(band, 2, Math.min(short, n * (CONFIG.METAL_PEDDLER + (has('market') ? CONFIG.METAL_MARKET : 0))));
   handOut(w, band, members);
+  if (band.smithy || !band.era) return;
+  // a place without a smith buys from the nearest town of its kingdom that has one
+  const from = w.state.bands.filter((b) => b.smithy && b.kingdom && b.kingdom === band.kingdom && (b.era || 0) >= band.era).sort((a, b) => Math.hypot(a.campX - band.campX, a.campY - band.campY) - Math.hypot(b.campX - band.campX, b.campY - band.campY))[0], smith = from && from.members.map((id) => alive(w, id)).find((p) => p?.job === 'smith');
+  if (smith) { const need = from.need; from.need = band.need; const had = from.armory?.length || 0; forge(w, smith, from, w.rng); from.need = need; (band.armory ||= []).push(...(from.armory || []).splice(had)); }
 }
 
 // ---------- blood and inheritance ----------
@@ -205,7 +217,7 @@ export function credit(w, p, dead, cause = null) {
 // the rest to the town's store; what is worn out goes into the grave.
 export function estate(w, p, killer) {
   if (!p.gear) return;
-  const foe = killer && killer.soldier && killer.bandId !== p.bandId ? killer : null, home = foe ? bandOf(w, foe) : bandOf(w, p);
+  const foe = killer && killer.soldier && killer.bandId !== p.bandId && Math.hypot(killer.x - p.x, killer.y - p.y) < 4 ? killer : null, home = foe ? bandOf(w, foe) : bandOf(w, p);
   const kin = foe ? [] : [p.spouseId, ...p.children].map((id) => alive(w, id)).filter((o) => o?.gear && o.age >= 13);
   for (const slot of SLOTS) {
     const it = p.gear[slot];

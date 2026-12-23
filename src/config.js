@@ -88,8 +88,16 @@ export const CONFIG = {
   MOUNTAIN_KM: 2.2, // land above this is mountain biome
   RARE_BIOME_SHARE: 0.012, // share of suitable land turned into each rare biome (mushroom, crystal, enchanted)
   ORE_FREQUENCY: 12, // ore cluster noise cycles across the map
-  ORE_AMOUNT_MIN: 200, // units in a deposit tile (finite, mined out later)
-  ORE_AMOUNT_MAX: 2000, // units in a rich deposit tile
+  ORE_DENSITY: 0.45, // share of the tiles of an ore field in the hills that hold ore, so there is ground to walk on between them
+  ORE_AMOUNT_MIN: 30, // units in a deposit tile: a few shifts of a miner, so you see rocks give way
+  ORE_AMOUNT_MAX: 90, // units in a rich deposit tile
+  ROCK_SHARE: 0.008, // share of open land with a loose boulder on it, so every town has stone to break
+  ROCK_HILL_MUL: 4, // hills have this many times as many, mountains twice that
+  OUTCROP_NOISE: 0.32, // copper, iron, coal and tin also come to the surface in the lowlands, in patches where the noise is above this
+  OUTCROP_SHARE: 0.03, // share of the tiles of such a patch that show ore
+  ROCK_WHOLE: 45, // a rock with more units than this is drawn whole
+  ROCK_RUBBLE: 18, // with fewer than this it is rubble
+  VEIN_TRIES: 60, // random spots a day (on a 256 map) where rain may lay a new vein bare: about two a day
 
   // ---- Living nature (sections 2 and 3, phase 2) ----
   TREE_MATURE_YEARS: 6, // years until a regrown tree canopy is full; spec acceptance: forests regrow over a few years
@@ -110,6 +118,7 @@ export const CONFIG = {
   DESERT_SAND_DAYS: 144, // dry days (6 years) until dirt becomes desert
   RECOVER_SOIL: 45, // dirt and sand recover to their natural biome when the soil is this wet
   LAND_RECOVERY_CHANCE: 0.01, // daily chance that wet dirt or sand recovers
+  CRATER_HEALS: 0.05, // daily chance that ground blown bare by a bomb begins to grow over: most of a crater within two years
   ASH_YEARS: 15, // ash wasteland heals after about this long
   ASH_FERTILITY_BONUS: 30, // healed ash wasteland is very fertile
   CORRUPTION_GROWTH: 1, // corruption added per day where it already is
@@ -134,6 +143,7 @@ export const CONFIG = {
   ANOMALY_STEP_C: 0.12, // hourly random step of the world temperature anomaly
   ANOMALY_STEP_M: 0.45, // hourly random step of the world moisture anomaly
   CLIMATE_SHIFT_RATE: 0.0012, // share of the gap to the world age's climate closed per hour (about a year)
+  EVENT_ONSET: 0.12, // share of the way per hour a drought, a heat wave or a harsh winter sets in, and passes: about a day
   HARSH_WINTER_C: 9, // a harsh winter pulls temperatures down this much
   HEAT_WAVE_C: 7, // a heat wave pushes temperatures up this much
   DROUGHT_MOISTURE: 35, // a drought takes this much from soil water targets
@@ -156,6 +166,7 @@ export const CONFIG = {
   SEA_CLOUD_CHANCE: 0.35, // chance a cloud forms over a sea tile it tried
   STORM_CHANCE: 0.18, // share of new clouds that are storms (more in warm weather and stormy ages)
   HAIL_SHARE: 0.12, // share of warm storms that bring hail
+  GOD_STORM: 3, // a storm you make yourself throws this many times as many bolts
   FOG_CHANCE: 0.4, // chance of fog instead of rain on cool, damp mornings
   MAGIC_RAIN_CHANCE: 0.1, // chance (per extra magic) of a life rain in the Age of Wonder
   LIGHTNING_DRY_SOIL: 40, // lightning starts a fire where the soil is drier than this
@@ -182,35 +193,120 @@ export const CONFIG = {
   FIRE_BURN: 12, // vegetation burned per step: a forest burns for a few hours, grass in one
   FIRE_TREE_LOSS_VEG: 40, // trees are lost once the vegetation burns below this
   FIRE_SPREAD: 0.35, // base chance per step to ignite a neighbour (scaled by flammability, fuel, dryness, wind)
+  FIRE_FULL_VEG: 60, // vegetation this dense or more catches fire at the full chance, so dry grassland burns as a forest does
   FIRE_WIND: 0.35, // how much wind speed (tiles per hour) pushes fire downwind
+  FIRE_FUEL_BURN: 10, // napalm, embers and lava bombs bring fuel of their own; this much of it burns per step before the plants do
+  FIRE_HOUSE: 0.04, // chance per step that a burning tile sets the house beside it alight: a grass fire maybe, a forest fire for sure
   ASH_FERTILITY: 8, // fertility added by the ash of a fire
   LAVA_EVERY_TICKS: 10, // lava step cadence
   LAVA_MAX: 4000, // most lava tiles at once
   LAVA_UNITS_PER_HEIGHT: 10, // lava amounts are tenths of a height unit
-  LAVA_SOURCE_RATE: 60, // lava poured at the crater per step during an eruption
+  LAVA_SOURCE_RATE: 45, // lava that wells up per step from each vent at the foot of an erupting volcano
   LAVA_MIN_FLOW: 12, // lava thinner than this stops flowing (it is viscous)
   LAVA_STONE_AMOUNT: 20, // lava entering water in this amount builds a height unit of stone
   LAVA_COOL: 1, // lava lost per step as it cools into rock
   OBSIDIAN_CHANCE: 15, // percent of cooled lava tiles that hold obsidian
+  LAVA_HOUSE: 0.25, // damage lava does per step to a building it stands in (1 fells a wooden house)
+  LAVA_DRIES: 4, // soil water its heat takes per step from the tiles beside it
+  LAVA_SPARKS: 0.05, // chance per step that it sets fire even to bare or wet ground beside it
+  LAVA_SPARK_FUEL: 20, // ...for this much fuel
 
   // world ages and disasters (sections 2 and 3)
   AGE_MIN_YEARS: 20, // spec section 3: eras of 20 to 80 years
   AGE_MAX_YEARS: 80, // see AGE_MIN_YEARS
   AGE_NAME_VARIANTS: 3, // chronicle names per age in the strings table ("The Long Winter"...)
+  DISASTER_NEAR_TOWN: 0.5, // share of natural disasters that strike close to a town, so there is somebody to live through them
+  DISASTER_TOWN_REACH: 18, // ...within this many tiles of its square
   FLOOD_STORMS: 4, // storms gathered over a river in a flood
   FLOOD_DISASTER_RADIUS: 12, // tiles of river around the flood center that overflow at once
   FLOOD_DISASTER_WATER: 120, // flood water put on each of those river tiles
-  QUAKE_RADIUS: 14, // landslides happen this far from the epicenter
+  FLOOD_DROWNS: 140, // flood this deep (tenths of a height unit) sweeps people and animals off their feet
+  FLOOD_DROWN_CHANCE: 0.12, // chance per hour in it to drown for an average swimmer
+  WILDFIRE_DRY: 14, // a wildfire starts in the middle of a stretch of dry ground this many tiles each way
+  DROUGHT_DAYS: [6, 14], // a drought lasts a quarter to half a year of the fast calendar
+  HEAT_WAVE_DAYS: [3, 8], // a heat wave a month and a half to four months
+  HARSH_WINTER_DAYS: [4, 9], // a harsh winter two to four months, whatever the season it starts in
+  HEAT_WAVE_DRIES: 25, // soil water the first days of a heat wave take at once
+  SNOW_LINE_C: 16, // a harsh winter lays snow at once where the year is colder than this on average, the more the colder
+  PLAGUE_TOWN: 20, // people a town must have for the plague to break out in it
+  QUAKE_RADIUS: [12, 20], // a natural earthquake shakes this many tiles around
+  QUAKE_TICKS: 90, // it lasts four and a half seconds at 1x
+  QUAKE_EVERY: 6, // ticks between two jolts
   QUAKE_SLIDE_DROP: 8, // slopes steeper than this many height units may slide
-  QUAKE_TSUNAMI_CHANCE: 0.5, // chance an earthquake under the sea raises a tsunami
-  TSUNAMI_RADIUS: 30, // reach of a tsunami along the coast
-  TSUNAMI_MAX_RISE: 6, // land up to this many height units above the sea is flooded
-  TSUNAMI_WATER: 20, // flood water per height unit of reach
+  QUAKE_FELLS: 0.25, // chance a jolt that hits a tile fells its trees
+  QUAKE_HITS: 0.8, // chance per jolt that a house at the epicenter takes damage; none at the rim
+  QUAKE_BLOW: [0.1, 0.6], // the damage (1 fells a wooden house): wood falls two thirds of the way to the rim, stone a third
+  QUAKE_SURPRISE: 24, // ticks before people understand and run out: until then the roofs fall on them
+  CRACK_HOUSE: 1.2, // damage to a house the ground opens under
+  TSUNAMI_WIDTH: 14, // half the width of the wave, in tiles
+  TSUNAMI_STEP: 0.7, // it is reckoned in columns this many tiles apart, close enough that no tile is missed
+  TSUNAMI_BOW: 5, // its middle runs this many tiles ahead of the ends
+  TSUNAMI_RUNUP: 12, // it rises this far out at sea, so you see it come
+  TSUNAMI_SPEED: 0.14, // tiles per tick: about twelve seconds from the open sea to the end of its run at 1x
+  TSUNAMI_REACH: 60, // it dies after this many tiles at the latest
+  TSUNAMI_SEARCH: 40, // a click this far from the shore still finds the sea
+  TSUNAMI_CLIMB: 0.4, // height units above the sea a wave climbs per point of its strength (100 at first)
+  TSUNAMI_TIRES: 2.6, // strength lost per tile of flat land: a dozen to thirty tiles inland, by the lie of the land
+  TSUNAMI_SLOPE: 0.15, // ...and this much more per height unit above the sea
+  TSUNAMI_HOUSE: 0.3, // damage per tile of a house and step at full strength: near the shore all fall, further in the wooden ones
+  TSUNAMI_DEADLY: 0.25, // chance to drown for whoever the full wave hits; the rest are swept inland
+  TORNADO_TICKS: [600, 900], // a tornado lasts 30 to 45 seconds at 1x
+  TORNADO_RADIUS: 3, // tiles its whirl reaches
+  TORNADO_SPEED: 0.09, // tiles per tick it wanders: a path of about 65 tiles
+  TORNADO_EVERY: 5, // ticks between two rounds of damage
+  TORNADO_BLOW: 0.24, // damage per round to a house in its middle: wood is torn apart as it passes, stone often too
+  TORNADO_BURNS: 40, // rounds it goes on spreading fire after it crossed one
+  HOLE_TICKS: 240, // a black hole feeds for twelve seconds at 1x
+  HOLE_RADIUS: 9, // tiles it swallows; it pulls from further
+  HOLE_EVERY: 6, // ticks between two bites
+  METEOR_EVERY: 18, // ticks between two rocks of a meteor shower
+  METEOR_TICKS: 14, // ticks a rock is seen falling
+  VOLCANO_SLOPE: [12, 34], // the volcano tool: height above the sea at the foot and what the slope adds up to the crater; the mountain is drawn on top of it
+  VOLCANO_FOOT: 4, // tiles from the crater to where the lava wells up, at the foot of the mountain
+  VOLCANO_HEAT: 12, // tiles around that an eruption dries out, so what falls there burns
+  VOLCANO_REST: [1800, 4200], // ticks between the first two eruptions of a volcano you made: three to seven days
+  VOLCANO_CALMS: 0.5, // ...and every rest is longer than the one before by this share of it, so a town beside it can live in the end
+  VOLCANO_EVERY: 5, // ticks between two throws of an eruption
+  ERUPTION_TICKS: [500, 900], // an eruption lasts 25 to 45 seconds at 1x
+  LAVA_BOMB_CHANCE: 0.25, // chance per throw of a burning rock: about 35 in an eruption
+  LAVA_BOMB_REACH: 4.5, // they mostly fall this close beyond the foot, a few three times as far
+  LAVA_BOMB_TICKS: [14, 26], // ticks they fly
   ASH_RADIUS: 10, // ash falls this far around an erupting volcano
-  CRATER_DEPTH: 8, // height units at the center of a meteor crater
-  METEOR_METAL_CHANCE: 0.3, // chance a meteor leaves metal (iron, sometimes mythril)
+  HEAT_DRIES_TO: 10, // soil water left where an eruption or a blast has scorched the ground
+  SCALD_TICKS: 12, // ticks before the same person can be hurt again by acid, cold or a wave
+  BOLT_HOUSE: 0.1, // chance that a storm's bolt sets the house it hits on fire (the storm's rain mostly puts it out)
+  BOLT_LIVING: 0.3, // chance that a storm's bolt is any danger to whoever is there
+  ACID_HOUSE: 0.1, // damage per drop of acid: a cloud that passes over takes wooden houses apart, and stone ones if it stays
+  ACID_DIGS: 0.04, // chance a drop eats a height unit of the ground
+  ACID_COVERED_VEG: 30, // vegetation density that hides an acid stain
+  STUMP_FALLS: 0.04, // daily chance a burnt trunk falls: most stand for about a year, or until a young tree takes its place
+  CRACK_CLOSES: 0.04, // daily chance a crack in the ground falls in: gone after about a year
+  BLOOD_WASHES: 0.15, // daily chance a blood stain fades: gone in a week
+  RADIATION_SHOWS: 20, // radiation above this is seen on the ground and harms
+  RADIATION_HARM: 0.35, // chance per hour of radiation sickness on the worst ground
+  RADIATION_HURTS: [15, 45], // how bad a dose is
+  RADIATION_KILLS: 0.04, // chance per hour that an animal there dies
+  RADIATION_FADES: 10, // points lost a day: the worst ground is safe again after a year
+  // what it takes to bring a house down (town.js); damage 1 fells a plain wooden house
+  STONE_TOUGH: 1.6, // stone and brick stand this much more than wood
+  ERA_TOUGH: 0.08, // ...and every later age builds this much stronger
+  RUBBLE_HURTS: [40, 100], // the wound of whoever is inside when it falls
+  WRECKS_MAX: 120, // ruins kept on the map at once
+  WRECK_DAYS: 4, // days a ruin lies there
+  REPAIR_DAY: 0.2, // share of the damage a town repairs per day
+  MEND_ROADS: 12, // tiles of broken street, square and wall a town lays again per day
+  RESETTLE_REACH: 20, // a town whose square the sea has taken moves it to dry open ground this close
+  BURN_WOOD: 0.045, // damage fire does per fire step to a wooden house: ash in about ten seconds at 1x
+  BURN_STONE: 0.05, // ...and to a stone one, which takes twice as much of it
+  BURN_OUT_WOOD: 0.008, // chance per step that a wooden house stops burning by itself
+  BURN_OUT_STONE: 0.02, // the same for a stone one: about a third of them come down, the rest lose a roof
+  FIREMEN: 0.002, // a town of 60 or more puts a house out with this chance per step, times its age (bucket chains, then engines)
+  SPARK_REACH: 1.6, // tiles sparks jump from a burning house to the next
+  SPARK_WOOD: 0.025, // chance per step that they set a wooden neighbour on fire (about four in ten before the house is ash)
+  SPARK_STONE: 0.006, // ...or a stone one
 
   // sky and effects (section 21)
+  ALERT_MS: 7000, // how long the plate about a natural disaster stays at the top of the screen
   POWER_TIP_MS: 2500, // how long the picked power's description stays on screen
   DEMO_WORLD_SIZE: 128, // the live world behind the main menu
   DEMO_ZOOM: 2.2, // how close the menu camera flies over it
@@ -228,8 +324,7 @@ export const CONFIG = {
   NIGHT_GLOW: 0.3, // brightness of one fire or lava glow at night, times the darkness
   CLOUD_SHADOW_TILES: 2, // cloud shadows fall this far south-east of the cloud
   MAX_DROPS_PER_CLOUD: 60, // rain, snow or hail particles drawn per cloud
-  LIGHTNING_MS: 220, // how long a lightning bolt and flash show
-  QUAKE_SHAKE_MS: 1500, // how long the camera shakes in an earthquake
+  LIGHTNING_MS: 380, // how long a lightning bolt shows
   QUAKE_SHAKE_PX: 6, // strongest camera shake
 
   // ---- Genetics (section 5) ----
@@ -253,8 +348,10 @@ export const CONFIG = {
   ROAD_COST: 0.6, // a road tile counts as this much of a step: people keep to the roads
   WALL_COST: 40, // over the town wall instead of through a gate: only when there is no other way
   HOUSE_COST: 7, // walking through a yard or a building counts as this many steps: they go round
+  TRUCK_SPEED: 2.2, // trucks that fetch timber and ore from the modern age on, next to walking
   ROAD_SPEED: 1.25, // walking speed on a road (WorldBox: roads speed people up)
   WALK_SPREAD: 0.6, // width, in tiles, over which people spread across a road instead of walking in single file
+  DETOUR: 20, // people swim a river rather than walk round it when the dry way is this many tiles longer than twice the straight line
   SWIM_SEA_DEPTH: 6, // sea this close to sea level can be swum along the shore when no dry path exists
   WALK_TILES_PER_TICK: 0.16, // 3.2 tiles a second at 1x, 4 tiles per game hour: a brisk walk on the screen, not a run
   WORK_SCORE: 50, // score of food work when the store is empty: it beats chat and play, as hunger would
@@ -392,15 +489,21 @@ export const CONFIG = {
   SETTLE_HOURS: 2, // hours a band gathers at its fire before it settles and starts to build
   SETTLER_KCAL: 30000, // provisions each person placed by the player brings (about twelve days of food)
   SETTLER_WOOD: 8, // timber each of them brings
+  SETTLER_GOODS: [8, 6, 3], // wood, stone and metal each colonist takes along from the store of the mother town, if it has as much
   STAGE_PEOPLE: [0, 0, 12, 35, 90, 200, 350], // people a camp, hamlet, village, town, city, great city and metropolis need
   HAMLET_HOMES: 3, // homes that turn a camp into a hamlet
   PLAN_HOURS: 2, // a town plans new sites every this many hours
   TOWN_PLANS_AT_ONCE: 3, // most sites one planning round starts
   TOWN_PEOPLE_PER_SITE: 7, // one more building site at once per this many people
+  SITE_FAR: 48, // steps from the plaza to a site beyond which it counts as out of reach
+  FARMLAND_KEPT_DAYS: 9, // with less food in store than this, no house goes up on farmland
+  SITE_GIVE_UP_DAYS: 3, // a building site without a single hour of work after this many days is given up
   TOWN_SITES_MAX: 14, // most sites open at once in a town
-  BUILD_PACE: 8, // building work done per hour, times the hours in the building table
-  REBUILD_SHARE: 0.6, // rebuilding a home where it stands takes this share of building it anew
-  BUILDER_SHARE: 0.22, // share of a town's adults who are builders by trade
+  BUILD_PACE: 5, // building work done per hour, times the hours in the building table
+  REBUILD_SHARE: 0.5, // rebuilding a home where it stands takes this share of building it anew
+  RENOVATE_SHARE: 0.22, // ...and doing it up in the style of a new age this share
+  PAVE_DAYS: 4, // days it takes a town to repave its streets in a new age
+  BUILDER_SHARE: 0.12, // share of a town's adults who are builders by trade
   SITE_SPREAD: 14, // workers pick different sites: a random detour of up to this many tiles
   PLAZA_RADIUS: 3.2, // tiles of open square around the town's fire
   WALL_STEP: 3, // a town wall moves outward in steps of this many tiles
@@ -415,12 +518,22 @@ export const CONFIG = {
   COLONY_DAYS: 12, // days between two groups of colonists from one town
   COLONY_PEOPLE: 10, // people in such a group
   COLONY_RADIUS: 80, // they look for land this far from home
+  COLONY_FLAG_RADIUS: 14, // settlers look for a place this close to an explorer's flag
   COLONY_GAP: 42, // and at least this far from every other town
   COLONY_FROST: 0.25, // land counts for this much less per degree its winter nights are too cold for people by a fire
+  COLONY_FROST_MAX: 10, // ...and nobody settles where they are this many degrees too cold: a hut and warm clothes make up for that much, not for more
   TRAVEL_KCAL: 5000, // food each of them carries for the road, two days of it
   TOWN_SKIP_DAYS: 10, // a mine or dock with no rock or shore close by, or a home with no room to grow, is tried again after this many days
+  KNOW_TOWN_SHARE: 0.4, // the biggest town of a kingdom counts in full for its knowledge, every other one this much
+  KNOW_CATCH_UP: 0.7, // a kingdom learns this much faster for every age it is behind the foremost
+  KNOW_SPREADS: 0.06, // ...and picks up this share of what its next age takes each day, for every age it is behind
+  UPTAKE: 0.9, // share of homes, and of arms and tools, that must be of the current age before the next one begins
+  UPTAKE_GIVES: 0.05, // ...a little less for each day a kingdom has been ripe for it
+  ORE_WAIT_DAYS: 7, // days a kingdom without the ore of the next age waits until traders bring the first of it
+  ERA_STEP_DAYS: 3, // the least time between two ages
+  CLOTHES_DAYS: 4, // days until the last person has the clothes of a new age
   KNOW_PER_PERSON_DAY: 3, // knowledge points each townsperson adds per game day (schools, libraries and universities add more)
-  ERA_KNOW: [250, 750, 1800, 4300, 9000, 19000, 37000, 62000], // knowledge a town needs to enter bronze, iron, classical, medieval, renaissance, industrial, modern and contemporary
+  ERA_KNOW: [230, 640, 1500, 3500, 7300, 15500, 31000, 52000], // knowledge a kingdom needs to enter bronze, iron, classical, medieval, renaissance, industrial, modern and contemporary
   ERA_FARM_MUL: 0.35, // each era adds this share to field harvests (plough, crop rotation, machines, fertiliser)
   ERA_BUILD_MUL: 0.15, // each era adds this share to building speed (tools, cranes, machines)
   MILL_BONUS: 0.15, // each windmill (two at most) adds this share to every harvest
@@ -429,7 +542,10 @@ export const CONFIG = {
   CROP_GROW_DAYS: 4, // good growing days a crop needs to ripen, so you see fields go from green to gold
   CROP_MIN_C: 6, // day temperature under which crops do not grow
   CROP_FROST_C: -3, // colder days kill a standing crop
+  FRAIL: 15, // somebody this far gone from hunger (0 well, 100 dead) does not set out for the rocks, the woods or the borders
+  CROP_USUAL: 0.8, // how much a crop grows on a warm day on decent land; towns on poorer land plough more of it
   CROP_SOIL_WATER: 35, // soil water at which crops grow at full speed
+  IRRIGATION: 0.08, // on dry land each era brings this share of the water a crop needs: buckets, canals, pumps
   GRANARY_SPOIL_MUL: 0.3, // a granary keeps the store: spoilage times this
   RUIN_DAYS: 48, // buildings of a vanished town decay to nothing in about two years
   FARM_SCORE: 45, // sowing and harvest cannot wait: they beat foraging (up to twice this when the store is empty)
@@ -438,14 +554,45 @@ export const CONFIG = {
   CHOP_WORK: 3, // axe hours (more with a tool and skill) to fell a grown tree
   CHOP_MIN_AGE: 4, // trees younger than this many years are left to grow
   TREE_WOOD: 30, // timber from one grown tree
-  WOOD_PER_PERSON: 25, // a town keeps about this much timber per person (more and nobody goes out to chop)
-  STONE_PER_PERSON: 20, // ...and this much stone
-  ORE_PER_PERSON: 6, // ...and this much metal ore and gems (then the mines rest, so deposits last)
-  MINE_RADIUS: 22, // tiles around the plaza a town mines
-  MINE_HOURS: 3, // hours of one mining shift
-  MINE_UNITS_PER_HOUR: 2, // units of a deposit one miner takes out per hour
-  BUILD_MATERIAL_PER_HOUR: 0.6, // timber (wooden buildings and early eras) or stone used per builder hour
-  NO_MATERIAL_SPEED: 0.5, // builders without the material work this fast (they make do)
+  ORE_PER_PERSON: 3, // a town keeps this much of each ore of its age per person
+  MINE_RADIUS: 34, // tiles around the plaza a town's miners go to
+  MINE_NEAR: 10, // a rock this many tiles away is worth half as much as one at the door
+  MINE_SCORE: 30, // how much a miner wants to go to the rocks when the town has none of what they hold
+  MINE_HOURS: 6, // hours of one mining shift
+  MINE_UNITS_PER_HOUR: 1.4, // units a miner breaks off per hour with a stone pick: a small rock lasts one man a day or two
+  ORE_NEXT_WISH: 1, // added to the wish for the ore of the next age until the town has struck some
+  // what building takes (materials.js)
+  BUILD_COST: 1, // units of material per builder hour in the building table: a hut takes 24, a house 60, a castle 520
+  STORE_PER_PERSON: [5, 3, 3], // wood, stone and metal per person a town keeps ready even when it has nothing to build
+  WANT_PER_PERSON: 14, // ...and at most this much more of each, for what it still means to build
+  GOAL_DAYS: 3, // days without getting any nearer to what it saves up for, after which a town builds something else first
+  SALVAGE: 0.3, // share of the material that can be used again when a building or a wall comes down
+  ROAD_STONE: 0.3, // stone a tile of street takes when it is repaved in a new age (from the classical age on)
+  WALL_STONE: 3, // stone a tile of town wall takes
+  WALL_TILES_DAY: 12, // most tiles of wall the masons raise in a day
+  HANDS_SHARE: 0.34, // share of a town's adults who fell trees and break rocks while it lacks material to build with
+  HANDS_LATE: 0.24, // ...from the industrial age on, when machines help
+  HANDS_IDLE: 0.25, // ...and the part of them who keep at it when the store is full
+  HANDS_FULL: 4, // hours of cutting and quarrying per adult still to be done that send all of them out
+  WOOD_HOURS: 0.12, // hours it takes to bring in one unit of wood, the way included
+  ROCK_HOURS: 0.6, // ...and one of stone or ore
+  ERA_GATHER_MUL: 0.2, // each age adds this share to what a shift among the trees or the rocks brings (saws, drills, trucks)
+  SMELT_UNITS: 10, // ore a smith turns into metal in one shift
+  SMELT_FACTORY: 24, // ...and a factory hand
+  SMELT_COAL: 0.2, // coal that takes per unit from the industrial age on
+  TRADE_UNITS: 6, // of what the town lacks most, a merchant's shift brings this much
+  CRAFT_UNITS: 2.5, // ...and the work of a craftsman or factory hand is traded for this much
+  STUDY_SHIFT: 4, // knowledge a teacher or a clerk adds in one shift
+  SERVE_HOURS: 5, // hours of a shift in one of the town's buildings
+  SERVE_SCORE: 24, // how much somebody with such a post wants to be there: more than building, less than what cannot wait
+  FIELDS_PER_FARMER: 3, // fields one farmer sees to
+  FIELDS_PER_TRACTOR: 5, // ...and with the machines of the industrial age
+  SHARE_FROM: 0.35, // a town that has this share of what it wants helps out another of its kingdom that has less than half as much
+  MINE_BUILD: 3, // how much more a town wants the stone and metal it lacks to build with than ore for its smiths
+  MINE_SURFACE: 0.4, // a town with a mine leaves alone the rocks it wants less than this share of what it wants most, and digs below instead
+  MINE_IDLE: 0.15, // miners keep at the rocks with this much zeal when the store is full
+  DIG_SHARE: 0.2, // of a rock that stands in the way of a house or a street, this much ends up in the town's store
+  SHAFT_SHARE: 0.6, // ...and this share of it below ground, in the mine building
   BUILD_HOURS: 3, // hours of one building or farming shift
   BAND_SPLIT_SIZE: 35, // forager bands are about 25-50 people; past 35 one splits so camps spread over the land
   BAND_MIN_SPLIT: 8, // the smallest group that leaves to found a band
@@ -478,6 +625,8 @@ export const CONFIG = {
   MURDER_OPINION: -60, // opinion under which someone is a deep rival
 
   PERSON_DOT_SCALE: 6, // under this many screen px per tile people are drawn as dots
+  FRONT_LINE_SCALE: 13, // under this many the fronts are drawn as lines over the map, as on a general's table
+  HIT_BAR_TICKS: 90, // a building that has been hit shows for this long how much of it still stands
   ICON_MIN_SCALE: 16, // emotes and speech icons show from this zoom
   GRAVE_DAYS: 48, // a grave can be seen for two years, then the grass covers it
   GRAVES_PER_TOWN: 12, // and a churchyard holds this many
@@ -612,48 +761,154 @@ export const CONFIG = {
   TAP_SLOP_PX: 8, // movement that still counts as a press, not a drag
   FEED_MAX: 60, // event feed lines kept
   AUTOSAVE_MINUTES: 5, // spec section 23: autosave every 5 real minutes
-  SAVE_FORMAT_VERSION: 2, // spec section 23: every save stores a format version (2: phase 2 tile fields and world state)
+  SAVE_FORMAT_VERSION: 3, // spec section 23: every save stores a format version (2: phase 2 tile fields and world state; 3: rocks people can break up)
   THUMBNAIL_PX: 96, // save slot minimap thumbnail size
 
   // ---- kingdoms, territory, armies and war (src/kingdoms.js) ----
+  LAND_CELL: 4, // the land is held in squares of this many tiles, drawn with wavy edges
+  LAND_WAVES: 2.6, // tiles the drawn border strays from the squares
+  LAND_BASE: 14, // squares every town can hold
+  LAND_PER_PERSON: 1.9, // ...more for every person
+  LAND_PER_STAGE: 12, // ...and for every stage it has grown
+  LAND_EXPAND_MUL: 1.45, // ...times this in a kingdom told to expand
+  LAND_START: 14, // squares a town begins with
+  LAND_QUIET_SHARE: 0.55, // share of what it can hold that a town takes by itself; the rest is won by explorers
+  LAND_STEPS: 0.35, // squares a day a town grows by, times the root of its people, plus two
+  LAND_FAR: 0.16, // how much less a square is worth for every square it lies further from the plaza
+  LAND_CLAIMS_HOUR: 1, // squares an hour a town takes in of what its explorers claimed
+  LAND_TRAIL_MAX: 14, // the most footprints that count on a square
+  LAND_TRAIL_FADES: 0.9, // share of the footprints left the next day
+  EXPLORER_SHARE: 0.05, // share of a town's adults who go exploring, the most adventurous ones
+  EXPLORERS_MAX: 5, // ...and the most of them
+  EXPLORER_FROM: 7, // adults a town must have before one of them goes
+  SCOUT_MIN: 16, // tiles from the plaza a timid explorer goes at most
+  SCOUT_MAX: 62, // ...and the boldest
+  SCOUT_LOOKS: 40, // places an explorer thinks of before setting out
+  SCOUT_REST_DAYS: 0.8, // days between two expeditions
+  SCOUT_SCORE: 38, // how much a rested explorer wants to set out
+  SCOUT_NEWS: 42, // an expedition this many tiles from home makes the news; nearer ones only the first of somebody, or with gold, gems or magic metal
+  FLAG_DAYS: 14, // days an explorer's flag stands
+  SCOUT_DAYS: 4, // days after which an expedition that got nowhere is given up
+  SETTLERS_FROM: 16, // people a town must have to send settlers when the player asks
+  SETTLERS_RANGE: 120, // tiles they go at most
+  FREE_COLONY_TOWNS: 2, // a country with this many towns may see its next colony become a country of its own
+  FREE_COLONY_FROM: 24, // ...if it lies at least this many tiles from the nearest of them
+  FREE_COLONY: 0.55, // ...with this chance
+  CONTACT_RANGE: 90, // countries whose towns are this many tiles apart know each other
+  POWER_PER_ERA: 0.3, // each age makes a people this much stronger in the eyes of the others
+  GRUDGE_DAYS: 45, // days until an old war is forgotten
+  WAR_AT: -14, // a country that thinks less than this of another looks for a quarrel, the worse the sooner
+  ALLY_AT: 24, // two countries that both think more than this of each other may become allies
+  ALLY_ENDS: -4, // ...and part when one thinks less than this
+  ALLY_CHANCE: 0.07, // chance per day that friends seal an alliance
+  CALL_DEFEND: 0.85, // chance that an ally comes to help when a country is attacked
+  CALL_ATTACK: 0.45, // ...and when it attacks
+  MOOD_FADES: 0.985, // share of a gift or an insult still felt the next day
+  NUDGE: 30, // how much one gift, one insult or one whisper of the player changes an opinion
+  POLICY_DAYS: 14, // days a ruler keeps to a policy before thinking again
+  EXPAND_DAYS: 8, // days a country told to expand holds and explores more
+  EXPAND_PUSH: 7, // squares each of its towns takes at once
+  REBEL_TOWNS: 4, // a country with at least this many towns may break apart
+  REBEL_CHANCE: 0.006, // chance per day that its furthest town rebels, at 50 tiles from the capital
   KINGDOM_JOIN_RADIUS: 70, // a newly settled town joins the kingdom of a settled town of its culture this close (its mother town)
-  COLONY_KNOW_SHARE: 0.8, // colonists bring this share of their mother town's knowledge, and its era
-  TERR_BASE: 10, // tiles every town claims around its plaza
-  TERR_PER_STAGE: 4, // more per stage (hamlet, village, town, city...)
-  TERR_PER_SQRT_POP: 2, // and more with the square root of its people
   WAR_MIN_PEOPLE: 30, // a kingdom smaller than this does not go to war
-  WAR_CHANCE_PER_DAY: 0.03, // chance a day that neighbours with a long shared border go to war
+  WAR_CHANCE_PER_DAY: 0.1, // chance a day that a country strikes one it hates with all its heart and matches in strength
   WAR_BORDER_FULL: 25, // border tiles at which that chance is full
-  WAR_KIN_MUL: 0.35, // kingdoms of one culture quarrel less
   WAR_MIN_DAYS: 8, // a war lasts at least this many days (a third of a year; history runs fast, Decision 2026-12-22)
   PEACE_CHANCE_PER_DAY: 0.08, // chance a day after that it ends in peace
   TRUCE_DAYS: 16, // days of peace before the same pair can fight again
   ARMY_MIN_AGE: 16, // youngest man who can be drafted
   ARMY_MAX_AGE: 45, // oldest
-  ARMY_SHARE: 0.25, // share of a town's people drafted in a war (half march, half guard home)
-  ARMY_RATION_DAYS: 4, // days of food a marching soldier carries from his town's store
+  ARMY_SHARE: 0.3, // share of a town's people drafted in a war, nearly all men who can fight; one in four of them guards home
+  ARMY_RATION_DAYS: 2, // days of food a soldier at the front carries from his town's store
   ARMY_REACH: 90, // a town marches only on enemy towns this close
   ARMY_SIGHT: 7, // tiles a soldier sees enemies at
-  BATTLE_HIT: 0.45, // chance an hour that a soldier wounds the enemy he is fighting
-  BATTLE_KILL: 0.25, // chance a wound kills outright
+  LEVY_SHARE: 0.4, // ...and this share of a town the enemy is marching on (every man who can fight)
+  FRONT_MAX: 70, // most men one side brings to one front, so the battle can be read and the game stays smooth
+  FRONTS_PER_WAR: 2, // most fronts of one war at once; the second only between countries of three towns and more
+  FRONT_REST_HOURS: 30, // hours after a battle before the next army gathers
+  ATTACK_MIN: 6, // fewer men than this do not march
+  WAY_CAP: 40000, // tiles searched for the way of an army or of a town that flees; everyone walks along the one that is found
+  MUSTER_HOURS: 12, // hours an army gathers outside its town at least
+  MUSTER_MAX: 30, // ...and at most, for those who come from other towns
+  SIEGE_GAP: 5, // a general who starves a town out keeps his men this much further from its arrows
+  ATTACK_ODDS: 0.5, // an army weaker than this next to the one before it does not march: the other side comes
+  MARCH_PACE: 0.12, // tiles per tick an army moves on the march; whoever falls behind walks faster and catches up
+  LINE_WIDE: 40, // widest line, in tiles
+  LINE_REFORM_HOURS: 5, // the gaps the dead leave are closed this often
+  BARRAGE_HOURS: { assault: 12, flank: 14, siege: 34 }, // hours the lines fire at each other before the attackers go over, by the general's plan
+  CHARGE_HOURS: 9, // hours an assault lasts before it is called off
+  REGROUP_HOURS: 7, // hours the attackers catch their breath after one that failed
+  CHARGES: 4, // assaults on one line before an army gives up
+  TAKE_HOURS: 26, // hours an army tries to hold the plaza of a town whose last line is broken
+  FALL_BACK: 32, // a new line further back than this is reached on the march, a nearer one side by side
+  RUN: 1.4, // people run this much faster than they walk: in an assault, and from one
+  MORALE_START: 72, // courage of an army when it sets out, 0 to 100; the general adds up to 20
+  MORALE_DEAD: 2, // losing a man costs a side this many times his share of the army
+  MORALE_REST: 1.6, // courage won back per hour in the line
+  MORALE_LOST: 1.6, // ...but never above 96 less this for every man in a hundred who has fallen or left the line wounded
+  MORALE_BREAK: 38, // under this a line is given up, or an assault called off
+  MORALE_ROUT: 18, // under this an army turns and goes home
+  HURT_HEALTH: 66, // a soldier in worse health than this leaves the line and walks home to heal: one bad wound is enough
+  DIG_HOURS: 4, // hours a man stands in the line before he has dug himself in
+  COVER: 0.3, // share of the shots that still hit a man who has dug in, or stands on the wall
+  WORK_DAYS: 7, // days until a trench, a row of stakes or a sandbag wall is overgrown
+  WORKS_MAX: 420, // most of them on the map
+  SCAR_DAYS: 5, // days a crater or a heap of rubble can be seen
+  SCARS_MAX: 260, // most of them
+  BODY_HOURS: 20, // hours the fallen lie on the field before they are buried
+  FRONT_REACH: 1.35, // a line shoots at the line across from it from this much further than a hunter at his prey
+  SHOT_AIM: 0.34, // chance a shot at that distance hits, next to a blow with the sword
+  POINT_BLANK: 2.4, // ...times this at two steps
+  BATTLE_HIT: 0.3, // chance an hour that a soldier wounds the enemy he is fighting hand to hand
+  BATTLE_KILL: 0.1, // chance a wound kills outright, times the weight of the blow; most who are hit walk home
+  BATTLE_KILL_MOST: 0.2, // ...but never more than this
+  ENGINE_PER: 5, // men to each catapult, cannon or tank of an attacking army
+  ENGINE_GUARD: 8, // ...and of a defending one
+  ENGINES_MAX: 6, // most of them on one side
+  GUN_SPREAD: 0.25, // tiles a shot of theirs lands beside its aim...
+  GUN_SPREAD_TILE: 0.035, // ...and this much more for each tile of the way
+  ENGINE_PACE: 0.8, // an army that pulls them marches this much slower
+  TOWER_REACH: 9, // tiles from which the watchtowers and the castle of a town shoot at an enemy
+  TOWER_TICKS: 45, // ticks between two of their shots
+  BLOW_HOUSE: 0.012, // what a blow or a shell of weight 1 does to a building, next to 1, which fells a wooden house (damage in town.js)
+  TORCH_CHANCE: 0.05, // chance per blow that a soldier with no enemy near sets the enemy house beside him on fire
+  WALL_STANDS: 70, // what a piece of town wall stands
   SIEGE_RADIUS: 8, // the plaza area that must be held
   SIEGE_MIN_SOLDIERS: 3, // attackers needed to hold it
   SIEGE_ODDS: 2, // attackers must outnumber the defenders on the plaza this many times
   SIEGE_HOURS: 6, // hours the plaza is held so before the town falls
+  SIEGE_EMPTY_HOURS: 3, // ...or this many when nobody is left to defend it
   SIEGE_REST_DAYS: 4, // days a taken town cannot change hands again
+  GARRISON: 8, // soldiers who stay in a town that was found empty, and live there from then on
+  // ---- those who do not fight (src/refuge.js) ----
+  WARN_HOURS: 3, // hours until the news that an army is gathering against it empties a town; one with a watchtower knows in half the time
+  DANGER_RADIUS: 2, // a town this many tiles beyond its last houses from the fighting is not safe either
+  DANGER_ZONE: 22, // tiles from the middle of a battle line inside which nobody of the two countries goes to work
+  PACK_HOURS: 5, // hours over which its households set out, one after another
+  ALL_CLEAR_HOURS: 12, // hours without an enemy near before they go back
+  REFUGE_RANGE: 130, // tiles they walk at most
+  REFUGE_FAR: 34, // a town at least this far from the fighting is safe
+  REFUGE_ROAD: 9, // tiles they keep away from the road the enemy comes by
+  REFUGE_SHY: -25, // a country that thinks less of theirs than this does not let them in
+  FLEE_SIGHT: 8, // tiles at which people run from an enemy soldier, or from where a shell came down
+  CAMP_OUT: [40, 28], // tiles from their town where those go whom no town will have
+  CAMP_OUT_GAP: 20, // and at least this far from every other place
+  CAMP_OUT_WATER: 9, // tiles from fresh water at most
+  CAMP_OUT_COLD: -12, // nights colder than this nobody lives through in a tent
+  CAMP_OUT_TREES: 6, // trees each of them fells on getting there, the nearest first, to make room for the tents
+  REFUGE_FOOD_SHARE: 0.7, // share of the town's store they carry along
   // ---- Items (section 13) ----
   SMITH_SHARE: 0.04, // share of a town's adults who work at its smithy or factory (one at least)
   GUARD_SHARE: 0.06, // share of its adults who walk the streets in arms (a WorldBox town has its warriors too)
-  FORGE_SCORE: 34, // how much a smith wants to be at the anvil while something is lacking: more than building
+  FORGE_SCORE: 34, // how much a smith wants to be at the anvil while something is lacking, and anyone without a smith to make the tool or weapon they lack: more than building
   PATROL_SCORE: 26, // how much a guard wants to walk his rounds: less than food work in a shortage
   FORGE_HOURS: 2.5, // hours of one shift at the anvil
   FORGE_XP: 6, // practice a smith gets from one shift (hours of ordinary work): a master in about two years
   FORGE_ITEMS: 8, // things a smith makes in one shift
   FACTORY_ITEMS: 40, // ...and a worker in a factory
-  METAL_PEDDLER: 0.04, // metal per person and day a town gets from peddlers, so one without ore can arm itself too
-  METAL_MARKET: 0.1, // ...more with a market
-  METAL_MINE: 0.15, // ...and with a mine
-  METAL_KEEP: 3, // metal per person a town keeps in store
+  METAL_PEDDLER: 0.06, // metal per person and day a town gets from peddlers, so one without ore can arm itself too
+  METAL_MARKET: 0.05, // ...more with a market; the rest comes out of the rocks (mining.js)
   LEGEND_SHARE: 0.04, // share of masterly arms and jewels that turn out legendary (three times as many from an inspired maker)
   LEGEND_FAME: 15, // a weapon earns a name with this many animals killed
   FAME_PERSON: 3, // ...an enemy killed counts as this many
@@ -669,5 +924,6 @@ export const CONFIG = {
   SHOT_TICKS: 7, // ticks an arrow or a bullet is seen in flight
   TERRITORY_FILL_ALPHA: 0.5, // how strongly a kingdom's land is washed in its colour
   TERRITORY_NEAR_ALPHA: 0.12, // ...and close up, where the grass, roads and houses matter more
+  TERRITORY_REDRAW_MS: 350, // the drawn borders follow the land at most this often
   TERRITORY_EDGE_ALPHA: 0.75, // its border line
 };

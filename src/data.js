@@ -76,21 +76,23 @@ export const PLANTS = [
 export const PLANT = Object.fromEntries(PLANTS.map((p, i) => [p.id, i]));
 
 // Minerals (section 2). Resource id = index + 1 (0 = none). Deposits are finite.
-// color: speck drawn on the map; where: rule used by world generation to place clusters.
+// color: speck drawn on the map; where: rule used by world generation to place clusters; want: how eagerly
+// a town of each era looks for it; gives: what a load turns into in the town's store (stone to build with,
+// or so much smelted metal a unit), nothing for the ores smiths take as they are; ore: worth a line in the feed.
 export const MINERALS = [
-  { id: 'stone', color: '#8a8a8a', where: 'everywhere on land; quarried from hills and mountains' },
-  { id: 'clay', color: '#b5651d', where: 'land next to rivers and lakes' },
-  { id: 'salt', color: '#f4f1ea', where: 'dry coasts and salt flats' },
-  { id: 'copper', color: '#c8743a', where: 'hills and mountains along plate seams' },
-  { id: 'tin', color: '#c9cfd4', where: 'hills and mountains along plate seams, rarer than copper' },
-  { id: 'iron', color: '#7a4b3a', where: 'hills and mountains' },
-  { id: 'coal', color: '#1d1d1d', where: 'hills, often under old forests' },
-  { id: 'silver', color: '#dfe6ec', where: 'high mountains' },
-  { id: 'gold', color: '#f2c230', where: 'high mountains and badlands' },
-  { id: 'gems', color: '#3fd0c9', where: 'high mountains and crystal fields' },
-  { id: 'mythril', color: '#9ad8ff', where: 'rare, the highest peaks' },
-  { id: 'adamantine', color: '#7b2fbf', where: 'very rare, the highest peaks near volcanoes' },
-  { id: 'obsidian', color: '#2a1f3d', where: 'around volcanoes (cooled lava)' },
+  { id: 'stone', color: '#8a8a8a', where: 'everywhere on land; quarried from hills and mountains', want: [1, 1, 1, 1, 1, 1, 1, 1, 1], gives: 'stone' },
+  { id: 'clay', color: '#b5651d', where: 'land next to rivers and lakes', want: [0.15, 0.4, 0.4, 0.5, 0.5, 0.6, 0.7, 0.4, 0.3], gives: 'stone' },
+  { id: 'salt', color: '#f4f1ea', where: 'dry coasts and salt flats', want: [0, 0.2, 0.2, 0.25, 0.25, 0.25, 0.2, 0.1, 0.1], gives: 0.3 },
+  { id: 'copper', color: '#c8743a', where: 'hills and mountains along plate seams', want: [0.7, 1.2, 0.4, 0.3, 0.3, 0.3, 0.5, 0.6, 0.7], ore: true },
+  { id: 'tin', color: '#c9cfd4', where: 'hills and mountains along plate seams, rarer than copper', want: [0.1, 0.6, 0.3, 0.2, 0.2, 0.2, 0.3, 0.3, 0.3], gives: 1, ore: true },
+  { id: 'iron', color: '#7a4b3a', where: 'hills and mountains', want: [0, 0.6, 1.3, 1.2, 1.3, 1.3, 1.5, 1.5, 1.3], ore: true },
+  { id: 'coal', color: '#1d1d1d', where: 'hills, often under old forests', want: [0, 0, 0.3, 0.3, 0.6, 0.7, 1.4, 1.2, 0.9], ore: true },
+  { id: 'silver', color: '#dfe6ec', where: 'high mountains', want: [0, 0.25, 0.25, 0.3, 0.35, 0.35, 0.3, 0.2, 0.2], ore: true },
+  { id: 'gold', color: '#f2c230', where: 'high mountains and badlands', want: [0.05, 0.25, 0.3, 0.35, 0.4, 0.4, 0.3, 0.25, 0.25], ore: true },
+  { id: 'gems', color: '#3fd0c9', where: 'high mountains and crystal fields', want: [0, 0.15, 0.2, 0.2, 0.25, 0.25, 0.2, 0.15, 0.15], ore: true },
+  { id: 'mythril', color: '#9ad8ff', where: 'rare, the highest peaks', want: [0, 0, 0.6, 0.6, 0.7, 0.6, 0.3, 0.2, 0.2], ore: true },
+  { id: 'adamantine', color: '#7b2fbf', where: 'very rare, the highest peaks near volcanoes', want: [0, 0, 0.6, 0.6, 0.7, 0.6, 0.3, 0.2, 0.2], ore: true },
+  { id: 'obsidian', color: '#2a1f3d', where: 'around volcanoes (cooled lava)', want: [0.6, 0.3, 0, 0, 0, 0, 0, 0, 0], ore: true },
 ];
 export const MINERAL = Object.fromEntries(MINERALS.map((m, i) => [m.id, i + 1]));
 
@@ -151,20 +153,23 @@ export const AGES = [
   { id: 'wonder', weight: 1, tempShift: 0, moistShift: 5, seasonAmp: 1, rain: 1, storm: 1, fire: 1, growth: 1.15, nightLight: 1.2, daylightShift: 0, disasters: { meteor_shower: 3 }, disease: 1, mood: 1.1, war: 1, monsters: 1, births: 1, plots: 1, madness: 1, magic: 3, conversion: 1 },
 ];
 
-// Natural disasters (section 2): rough frequency per century on a 512 map, scaled by map area and
+// Natural disasters (section 2): how often each strikes a 512 map in a hundred years of the calendar. History runs
+// fast (Decision 2026-12-22 Fast history: stone age to today in about four years), so these are set for about one
+// disaster a game year on a small map (Decision 2026-12-23 Disasters that work); scaled by the map's width and
 // by the world age. needs: what the world must have for the disaster to happen.
 export const DISASTERS = [
-  { id: 'wildfire', perCentury: 30, needs: 'dryLand', note: 'several per decade in dry biomes; lightning in the dry season' },
-  { id: 'flood', perCentury: 30, needs: 'rivers', note: 'every few years along big rivers; heavy rain or spring melt' },
-  { id: 'drought', perCentury: 2, needs: 'land', note: '1-3 per century; long dry spell' },
-  { id: 'harsh_winter', perCentury: 2.5, needs: 'land', note: 'several per century (with heat waves); climate noise' },
-  { id: 'heat_wave', perCentury: 2.5, needs: 'land', note: 'several per century (with harsh winters); climate noise' },
-  { id: 'earthquake', perCentury: 1.5, needs: 'land', note: '1-2 per century along plate seams' },
-  { id: 'eruption', perCentury: 1, needs: 'volcano', note: '0-2 per century; active volcano' },
-  { id: 'tsunami', perCentury: 0.3, needs: 'coast', note: 'rare; earthquake under the sea' },
-  { id: 'locusts', perCentury: 1, needs: 'hotDryLand', note: 'about 1 per century in savanna and desert, hot dry years' },
-  { id: 'plague', perCentury: 2, needs: 'towns', note: '1-3 per century once towns exist (phase 6)' },
-  { id: 'meteor_shower', perCentury: 0.2, needs: 'land', note: 'very rare' },
+  { id: 'wildfire', perCentury: 60, needs: 'dryLand', note: 'lightning in the dry season; it runs with the wind until rain, water or bare ground' },
+  { id: 'flood', perCentury: 35, needs: 'rivers', note: 'days of storms over a big river, which spills over its banks' },
+  { id: 'drought', perCentury: 8, needs: 'land', note: 'a dry spell of a few months: grass and crops wither' },
+  { id: 'harsh_winter', perCentury: 10, needs: 'land', note: 'months of deep cold and snow' },
+  { id: 'heat_wave', perCentury: 12, needs: 'land', note: 'a month or two of great heat: dry soil, fires' },
+  { id: 'earthquake', perCentury: 35, needs: 'land', note: 'along the plate seams; the ground cracks and houses fall, a tsunami when it is under the sea' },
+  { id: 'eruption', perCentury: 35, needs: 'volcano', note: 'one of the volcanoes throws out lava, burning rocks and ash' },
+  { id: 'tsunami', perCentury: 15, needs: 'coast', note: 'a wave from the open sea runs inland' },
+  { id: 'tornado', perCentury: 35, needs: 'land', note: 'a whirlwind wanders over the land and tears up what it meets' },
+  { id: 'locusts', perCentury: 10, needs: 'hotDryLand', note: 'savanna and desert in hot dry years; they eat the fields too' },
+  { id: 'plague', perCentury: 12, needs: 'towns', note: 'breaks out in a crowded town and spreads by touch' },
+  { id: 'meteor_shower', perCentury: 12, needs: 'land', note: 'burning rocks fall over a stretch of land, some with metal' },
 ];
 
 // World events (section 3): small random seeds rolled monthly. needs: what must exist first.
@@ -183,46 +188,103 @@ export const WORLD_EVENTS = [
 
 // Clouds (section 2): moving weather entities. radius in tiles, life in game hours.
 // water: soil water added per weather step; snow: snow added when cold; growth/fertility: life and
-// acid rain effects; lightning: chance per weather step; dark: how dark the cloud is drawn.
+// acid rain effects; lightning: chance per weather step; dark: how dark the cloud is drawn;
+// falls: what comes down besides water and what it does to the land, the houses and the living (disasters.js).
 export const CLOUD_TYPES = [
   { id: 'rain', color: '#d8dde4', radius: [6, 14], life: [6, 18], water: 6, snow: 0, lightning: 0, growth: 0, fertility: 0, extinguish: true, dark: 0.2 },
   { id: 'snow', color: '#eef2f6', radius: [8, 16], life: [8, 20], water: 1, snow: 4, lightning: 0, growth: 0, fertility: 0, extinguish: true, dark: 0.1 },
   { id: 'storm', color: '#7c8592', radius: [8, 18], life: [4, 10], water: 14, snow: 0, lightning: 0.25, growth: 0, fertility: 0, extinguish: true, dark: 0.55 },
   { id: 'dry_storm', color: '#8f8a82', radius: [6, 12], life: [3, 8], water: 0, snow: 0, lightning: 0.3, growth: 0, fertility: 0, extinguish: false, dark: 0.45 },
-  { id: 'hail', color: '#a9b4c0', radius: [5, 10], life: [2, 5], water: 6, snow: 0, lightning: 0.1, growth: -3, fertility: 0, extinguish: true, dark: 0.45 },
+  { id: 'hail', color: '#a9b4c0', radius: [5, 10], life: [2, 5], water: 6, snow: 0, lightning: 0.1, growth: -3, fertility: 0, extinguish: true, dark: 0.45, falls: 'hail' },
   { id: 'fog', color: '#cfd5da', radius: [10, 22], life: [3, 7], water: 0.5, snow: 0, lightning: 0, growth: 0, fertility: 0, extinguish: false, dark: 0 },
-  { id: 'life_rain', color: '#9ff0b8', radius: [6, 12], life: [6, 12], water: 5, snow: 0, lightning: 0, growth: 6, fertility: 2, extinguish: true, dark: 0 },
-  { id: 'acid_rain', color: '#c8e04a', radius: [6, 12], life: [6, 12], water: 3, snow: 0, lightning: 0, growth: -8, fertility: -2, extinguish: true, dark: 0.15 },
-  { id: 'blood_rain', color: '#c0303a', radius: [6, 12], life: [6, 12], water: 4, snow: 0, lightning: 0, growth: 0, fertility: 0, extinguish: true, dark: 0.3 },
-  { id: 'locusts', color: '#3d3a22', radius: [6, 10], life: [48, 96], water: 0, snow: 0, lightning: 0, growth: -10, fertility: 0, extinguish: false, dark: 0 },
+  { id: 'life_rain', color: '#9ff0b8', radius: [6, 12], life: [6, 12], water: 5, snow: 0, lightning: 0, growth: 6, fertility: 2, extinguish: true, dark: 0, falls: 'life' },
+  { id: 'acid_rain', color: '#c8e04a', radius: [6, 12], life: [6, 12], water: 3, snow: 0, lightning: 0, growth: -8, fertility: -2, extinguish: true, dark: 0.15, falls: 'acid' },
+  { id: 'blood_rain', color: '#c0303a', radius: [6, 12], life: [6, 12], water: 4, snow: 0, lightning: 0, growth: 0, fertility: 0, extinguish: true, dark: 0.3, falls: 'blood' },
+  { id: 'fire_rain', color: '#f0802e', radius: [5, 9], life: [5, 9], water: 0, snow: 0, lightning: 0, growth: 0, fertility: 0, extinguish: false, dark: 0.5, falls: 'fire' },
+  { id: 'lava_rain', color: '#7a3a34', radius: [5, 8], life: [5, 9], water: 0, snow: 0, lightning: 0, growth: 0, fertility: 0, extinguish: false, dark: 0.7, falls: 'lava' },
+  { id: 'ash_cloud', color: '#77726f', radius: [7, 13], life: [10, 20], water: 0, snow: 0, lightning: 0, growth: -1, fertility: 0, extinguish: false, dark: 0.6, falls: 'ash' },
+  { id: 'locusts', color: '#3d3a22', radius: [6, 10], life: [48, 96], water: 0, snow: 0, lightning: 0, growth: -10, fertility: 0, extinguish: false, dark: 0, falls: 'locusts' },
 ];
 
-// Nature tab (section 20). kind: brush (painted with the brush), cloud (stamps a cloud),
-// pick (opens a picker row: biome, mineral, age), action (happens at once).
+// Nature tab (section 20). kind: brush (painted with the brush), cloud (stamps a cloud), action (happens at
+// once). paint_biome and place_mineral are one button per biome and per mineral (tabs.js).
 export const NATURE_TOOLS = [
-  { id: 'paint_biome', icon: '🎨', kind: 'brush', picker: 'biome' },
+  { id: 'paint_biome', icon: '🎨', kind: 'brush' },
   { id: 'plant_trees', icon: '🌳', kind: 'brush' },
   { id: 'plant_bushes', icon: '🌿', kind: 'brush' },
   { id: 'plant_crops', icon: '🌾', kind: 'brush' },
   { id: 'plant_flowers', icon: '🌼', kind: 'brush' },
   { id: 'fertilize', icon: '✨', kind: 'brush' },
-  { id: 'place_mineral', icon: '💎', kind: 'brush', picker: 'mineral' },
+  { id: 'place_mineral', icon: '💎', kind: 'brush' },
   { id: 'corruption_seed', icon: '☠', kind: 'brush' },
-  { id: 'enchant_land', icon: '🔮', kind: 'brush' },
   { id: 'cloud_rain', icon: '🌧', kind: 'cloud', cloud: 'rain' },
   { id: 'cloud_snow', icon: '🌨', kind: 'cloud', cloud: 'snow' },
   { id: 'cloud_storm', icon: '⛈', kind: 'cloud', cloud: 'storm' },
+  { id: 'cloud_dry_storm', icon: '🌩', kind: 'cloud', cloud: 'dry_storm' },
+  { id: 'cloud_hail', icon: '🧊', kind: 'cloud', cloud: 'hail' },
+  { id: 'cloud_fog', icon: '🌫', kind: 'cloud', cloud: 'fog' },
   { id: 'life_rain', icon: '💚', kind: 'cloud', cloud: 'life_rain' },
-  { id: 'acid_rain', icon: '🧪', kind: 'cloud', cloud: 'acid_rain' },
   { id: 'blood_rain', icon: '🩸', kind: 'cloud', cloud: 'blood_rain' },
+  { id: 'acid_rain', icon: '🧪', kind: 'cloud', cloud: 'acid_rain' },
+  { id: 'cloud_fire', icon: '🔥', kind: 'cloud', cloud: 'fire_rain' },
+  { id: 'cloud_lava', icon: '🌋', kind: 'cloud', cloud: 'lava_rain' },
+  { id: 'cloud_ash', icon: '🌑', kind: 'cloud', cloud: 'ash_cloud' },
   { id: 'weather_clear', icon: '☀', kind: 'action' },
   { id: 'weather_rain', icon: '☔', kind: 'action' },
   { id: 'weather_storm', icon: '🌩', kind: 'action' },
   { id: 'weather_snow', icon: '❄', kind: 'action' },
   { id: 'skip_day', icon: '🌅', kind: 'action' },
   { id: 'skip_night', icon: '🌙', kind: 'action' },
-  { id: 'force_age', icon: '⏳', kind: 'pick', picker: 'age' },
 ];
+
+// Disasters and weapons (section 20): the natural ones have a box in the Nature tab, the rest is the Destruction
+// tab. kind: drop (falls from the sky where you click; dragging drops more, `gap` tiles apart), click (starts where
+// you click), brush (poured with the brush while held), beam (burns while held), cloud (as in the Nature tab), action
+// (the whole world at once). r: tiles marked around the pointer; blast: a row of BLASTS; fall: ms it takes to come
+// down; group: its box.
+export const DESTRUCTION_TOOLS = [
+  { id: 'quake', group: 'disasters', icon: '🫨', kind: 'click', r: 16 },
+  { id: 'tsunami', group: 'disasters', icon: '🌊', kind: 'click', r: 14 },
+  { id: 'tornado', group: 'disasters', icon: '🌪', kind: 'click', r: 3, gap: 10 },
+  { id: 'lightning', group: 'disasters', icon: '⚡', kind: 'click', r: 1, gap: 2 },
+  { id: 'meteor', group: 'disasters', icon: '☄', kind: 'drop', blast: 'meteor', gap: 6, fall: 650 },
+  { id: 'meteor_shower', group: 'disasters', icon: '🌠', kind: 'click', r: 16, gap: 24 },
+  { id: 'flood', group: 'disasters', icon: '🌧', kind: 'brush' },
+  { id: 'locusts', group: 'disasters', icon: '🦗', kind: 'cloud', cloud: 'locusts' },
+  { id: 'plague', group: 'disasters', icon: '🦠', kind: 'brush' },
+  { id: 'drought', group: 'disasters', icon: '🏜', kind: 'action' },
+  { id: 'heat_wave', group: 'disasters', icon: '🌡', kind: 'action' },
+  { id: 'harsh_winter', group: 'disasters', icon: '🥶', kind: 'action' },
+  { id: 'grenade', group: 'bombs', icon: '💣', kind: 'drop', blast: 'grenade', gap: 3, fall: 420 },
+  { id: 'bomb', group: 'bombs', icon: '💣', kind: 'drop', blast: 'bomb', gap: 5, fall: 600 },
+  { id: 'cluster_bomb', group: 'bombs', icon: '🧨', kind: 'drop', blast: 'bomblet', gap: 12, fall: 600, split: 12, r: 9 },
+  { id: 'napalm', group: 'bombs', icon: '🔥', kind: 'drop', blast: 'napalm', gap: 8, fall: 600 },
+  { id: 'atomic_bomb', group: 'bombs', icon: '☢', kind: 'drop', blast: 'atomic_bomb', gap: 20, fall: 1100 },
+  { id: 'hydrogen_bomb', group: 'bombs', icon: '☢', kind: 'drop', blast: 'hydrogen_bomb', gap: 40, fall: 1300 },
+  { id: 'black_hole', group: 'bombs', icon: '🕳', kind: 'click', r: 9, gap: 24 },
+  { id: 'sky_ray', group: 'bombs', icon: '🔦', kind: 'beam', r: 2 },
+  { id: 'fire', group: 'elements', icon: '🔥', kind: 'brush' },
+  { id: 'lava', group: 'elements', icon: '🌋', kind: 'brush' },
+  { id: 'acid', group: 'elements', icon: '🧪', kind: 'brush' },
+  { id: 'frost', group: 'elements', icon: '🧊', kind: 'brush' },
+];
+
+// What goes off and what it does. r: tiles it reaches; dig: height units dug out at the centre (deep: below the
+// sea level too, so water fills it); power: against buildings at the centre (1 fells a wooden house); deadly: chance
+// to die at the centre; fire: share of the ground around that catches fire; fuel: burning stuff it spreads
+// (napalm); fallout: radiation left at the centre; metal: chance it leaves a deposit; shock: how far beyond r
+// windows break and trees fall, in shares of r.
+export const BLASTS = {
+  grenade: { r: 2.4, dig: 2, power: 1.3, deadly: 0.8, fire: 0.12, cause: 'blast' },
+  bomblet: { r: 2.8, dig: 3, power: 1.7, deadly: 0.9, fire: 0.25, cause: 'blast' },
+  bomb: { r: 5, dig: 7, power: 4.2, deadly: 1, fire: 0.35, cause: 'blast' },
+  napalm: { r: 7, dig: 0, power: 0.5, deadly: 0.45, fire: 1, fuel: 130, cause: 'fire' },
+  atomic_bomb: { r: 16, dig: 9, power: 9, deadly: 1, fire: 0.45, fuel: 40, fallout: 255, shock: 0.8, cause: 'blast' },
+  hydrogen_bomb: { r: 28, dig: 22, deep: true, power: 12, deadly: 1, fire: 0.5, fuel: 60, fallout: 255, shock: 0.8, cause: 'blast' },
+  meteor: { r: 4, dig: 9, power: 4, deadly: 1, fire: 0.7, fuel: 60, metal: 0.45, cause: 'meteor' },
+  lava_bomb: { r: 1.4, dig: 0, power: 0.35, deadly: 0.35, fire: 0.5, fuel: 40, lava: 34, cause: 'lava' },
+  collapse: { r: 7, dig: 26, deep: true, power: 9, deadly: 1, fire: 0, cause: 'black_hole' },
+};
 
 export * from './data_people.js';
 export * from './data_animals.js';

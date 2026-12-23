@@ -9,8 +9,10 @@ import { person, alive, ageOf, lifeAge, kinType, inbreeding, stageOf } from './e
 import { weight, bmi, fatPct, healthOf } from './body.js';
 import { moodParts } from './mind.js';
 import { opinion } from './social.js';
-import { rankOf } from './skills.js';
+import { rankOf, jobTitle } from './skills.js';
 import { bandOf } from './settlement.js';
+import { townById } from './town.js';
+import { frontOf } from './front.js';
 import { cultureOf } from './culture.js';
 import { gearHead, gearTab, itemName } from './inspector_items.js';
 
@@ -58,8 +60,9 @@ export function renderPerson(ui, body, id) {
     content = el('div', {},
       dl([
         [t('person.health'), bar(healthOf(p), '#7be07b')], [t('person.mood'), bar(m.mood, '#e0b040')], [t('person.stress'), bar(m.stress, '#c08cff')],
-        [t('person.task'), p.ai.task ? t(`task.${p.ai.task.id}`) : p.age < CONFIG.TODDLER_UNTIL ? t('task.carried') : t('task.idle')],
-        [t('person.job'), p.soldier ? t('person.soldier', { kingdom: w.state.kingdoms?.find((k) => k.id === p.soldier.k)?.name || '' }) : p.job ? name('job', p.job) : t('common.none')],
+        [t('person.task'), warTask(w, p) || (p.ai.task ? t(`task.${p.ai.task.id}`) : p.age < CONFIG.TODDLER_UNTIL ? t('task.carried') : t('task.idle'))],
+        p.host && [t('person.guest'), placeName(w, p.host)],
+        [t('person.job'), p.soldier ? t('person.soldier', { kingdom: w.state.kingdoms?.find((k) => k.id === p.soldier.k)?.name || '' }) : p.job ? name('job', jobTitle(p.job, band?.era || 0)) : t('common.none')],
         band && [t('person.band'), band.name + (band.chiefId === p.id ? ` (${t('person.chief')})` : '')],
         [t('person.culture'), cultureOf(w, p.cultureId)?.name || ''],
         m.goal && [t('person.goal'), name('goal', m.goal)],
@@ -133,6 +136,20 @@ export function renderPerson(ui, body, id) {
   return true;
 }
 
+// The town that took them in, or the camp they pitched where no town would.
+const placeName = (w, id) => { const b = townById(w, id); return b?.fled ? t('place.camp') : b?.name || ''; };
+// What the war has someone do, or null.
+function warTask(w, p) {
+  const home = townById(w, p.bandId), s = p.soldier, f = s && frontOf(w, s.f), town = f && townById(w, f.to)?.name;
+  if (p.trek && !p.ai.carriedBy) return p.trek > 0 ? t('task.trek', { town: placeName(w, home?.refuge?.to) }) : t('task.trek_home', { town: home?.name });
+  if (p.move) return t('task.move', { town: home?.name });
+  if (!f) return null;
+  if (s.o) return t(s.o === 'home' ? 'task.from_front' : 'task.to_front');
+  if (f.state === 'muster' && s.side === 'a') return t('task.muster');
+  if (f.state === 'march' && s.side === 'a') return t('task.march', { town });
+  if (s.gun) return t('task.gun', { engine: t(`engine.${s.gun.e}`) });
+  return t(s.side === 'a' && (f.state === 'charge' || f.state === 'take') ? 'task.storm' : 'task.line', { town });
+}
 function logList(w, p) {
   return el('ul', { className: 'plog' }, ...p.log.slice().reverse().slice(0, 25).map((e) => {
     const params = { ...e.params };
@@ -145,6 +162,7 @@ function logList(w, p) {
     if (params.type) params.type = name('injury', params.type);
     if (params.kind) params.kind = t(`break.${params.kind}`);
     if (params.item) params.item = itemName(params.item);
+    if (params.mineral) params.mineral = name('mineral', params.mineral).toLowerCase();
     if (params.what) params.what = t(`building.${params.what}`);
     const d = dateOf(e.tick);
     return el('li', {}, el('time', { textContent: `${d.year}/${d.month + 1} ` }), t(`log.${e.key}`, params));

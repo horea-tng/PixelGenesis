@@ -1,7 +1,7 @@
 // Entry point: wires world, simulation, renderer, camera, input, tools, saves and UI, and runs the
 // frame loop: fixed-timestep simulation inside a per-frame budget, rendering every frame (section 1).
 import { CONFIG } from './config.js';
-import { TERRAIN_TOOLS, NATURE_TOOLS, BIOME, SPECIES, SP } from './data.js';
+import { TERRAIN_TOOLS, NATURE_TOOLS, SPECIES } from './data.js';
 import { EventBus } from './bus.js';
 import { createSim } from './sim.js';
 import { generateWorld } from './worldgen.js';
@@ -9,7 +9,7 @@ import { Renderer } from './render.js';
 import { Camera } from './camera.js';
 import { Input } from './input.js';
 import { Powers, PAINTING_TOOLS } from './powers.js';
-import { SPAWN_TOOLS } from './tabs.js';
+import { SPAWN_TOOLS, PICK_TOOLS } from './tabs.js';
 import { dropSeeds, isSeedTool } from './seeds.js';
 import { spawnPerson, spawnTribe } from './entities.js';
 import { chooseCamp } from './settlement.js';
@@ -21,6 +21,9 @@ import { startAge } from './events.js';
 import { sun } from './climate.js';
 import { latitude } from './worldgen.js';
 import { UI } from './ui.js';
+import { DisasterHand, isDisasterTool, strikes } from './disaster_tools.js';
+import { burst, dust, shake } from './fx.js';
+import { countryClick, landStroke, isCountryTool, LAND_BRUSHES, ARROW, eventsOfCountries } from './country_tools.js';
 import { setLanguage, t, name } from './i18n.js';
 import { encodeWorld, decodeWorld, putSlot, getSlot } from './save.js';
 import { dateOf, TICKS_PER_HOUR } from './world.js';
@@ -37,7 +40,7 @@ class Game {
     this.speedIndex = 1; this.lastSpeed = 1; this.effectiveSpeed = 0;
     this.tool = 'inspect'; // no power picked yet (WorldBox)
     this.brush = { size: CONFIG.BRUSH_DEFAULT, shape: 'round' };
-    this.pick = { biome: BIOME.temperate_forest, mineral: 5, age: 0, species: SP.deer }; // picker choices of the Nature and Life tabs
+    this.hand = new DisasterHand(this);
     this.settings = { lang: navigator.language?.startsWith('ro') ? 'ro' : 'en', uiScale: 1, edgePan: false, autosave: CONFIG.AUTOSAVE_MINUTES, budget: CONFIG.FRAME_SIM_BUDGET_MS };
     try { Object.assign(this.settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch { /* storage may be blocked */ }
     setLanguage(this.settings.lang);
@@ -60,15 +63,17 @@ class Game {
     });
     this.bus.on('newYear', (d) => this.ui.log('event.newYear', { year: d.year }));
     this.bus.on('lightning', (e) => this.renderer.sky.lightning(e));
-    this.bus.on('disaster', (e) => { this.ui.log(`disaster.${e.id}`, {}, e.at); if (e.id === 'earthquake') this.renderer.sky.quake(); });
+    this.bus.on('disaster', (e) => { this.ui.log(`disaster.${e.id}`, {}, e.at); this.ui.alert(e.id, e.at); });
+    this.bus.on('blast', burst); this.bus.on('shake', shake);
+    this.bus.on('wrecked', (e) => { dust(e); if (e.cause !== 'war') this.ui.toll(e.cause, [e.x, e.y], 'houses'); }); // what a battle destroyed is told at its end
     this.bus.on('worldEvent', (e) => this.ui.log(`worldEvent.${e.id}`, {}, e.at));
-    this.bus.on('ageStarted', (a) => { this.ui.log('event.ageStarted', { age: a.id }); this.ui.updateTop(true); });
+    this.bus.on('ageStarted', (a) => { this.ui.log('event.ageStarted', { age: a.id }); this.ui.updateTop(true); if (this.ui.tab === 'ages') this.ui.buildTools(); });
     this.bus.on('ageEnded', (a) => this.ui.log('event.ageEnded', { age: a.id, name: a.name, start: a.start, end: a.end }));
     this.bus.on('newSeason', (d) => this.ui.log('event.newSeason', { season: d.season }));
     // people (phases 4 and 5): the feed names them; clicking an entry jumps to the place
     const who = (id) => { const p = this.world?.byId.get(id); return p ? `${p.name.first} ${p.name.last}` : '?'; };
     this.bus.on('birth', (e) => this.ui.log('event.birth', { child: who(e.id), mother: who(e.mother) }, [e.x, e.y]));
-    this.bus.on('death', (e) => this.ui.log('event.death', { who: who(e.id), cause: e.cause }, [e.x, e.y]));
+    this.bus.on('death', (e) => { if (e.cause === 'battle' ? this.world?.byId.get(e.id)?.job !== 'leader' : this.ui.toll(e.cause, [e.x, e.y], 'dead')) return; this.ui.log('event.death', { who: who(e.id), cause: e.cause }, [e.x, e.y]); }); // the fallen of a battle are told of together at its end
     this.bus.on('marriage', (e) => this.ui.log('event.marriage', { a: who(e.a), b: who(e.b) }, [e.x, e.y]));
     this.bus.on('newChief', (e) => this.ui.log('event.newChief', { who: who(e.id) }));
     this.bus.on('bandMoved', (e) => this.ui.log('event.bandMoved', { band: this.world.state.bands.find((b) => b.id === e.band)?.name || '' }, [e.x, e.y]));
@@ -80,7 +85,7 @@ class Game {
     const kname = (id) => this.world.state.kingdoms?.find((k) => k.id === id)?.name || '';
     const tname = (id) => this.world.state.bands.find((b) => b.id === id)?.name || '';
     this.bus.on('kingdomFounded', (e) => this.ui.log('event.kingdomFounded', { kingdom: kname(e.kingdom) }, [e.x, e.y]));
-    this.bus.on('warDeclared', (e) => this.ui.log('event.warDeclared', { a: kname(e.a), b: kname(e.b) }, [e.x, e.y]));
+    eventsOfCountries(this, kname, tname, who, name);
     this.bus.on('peace', (e) => this.ui.log('event.peace', { a: kname(e.a), b: kname(e.b) }));
     this.bus.on('townCaptured', (e) => this.ui.log('event.townCaptured', { to: kname(e.to), from: kname(e.from), town: tname(e.town) }, [e.x, e.y]));
     this.bus.on('kingdomFell', (e) => this.ui.log('event.kingdomFell', { kingdom: kname(e.kingdom) }));
@@ -145,7 +150,7 @@ class Game {
   }
 
   setWorld(world, systemsData) {
-    this.demo = null;
+    this.demo = null; this.hand.end();
     document.body.classList.remove('no-world');
     this.world = world;
     this.sim = createSim(world, this.bus);
@@ -220,12 +225,11 @@ class Game {
     this.effTicks = 0; this.effTime = 0;
     this.ui.markSpeed();
   }
-  selectTool(id) { this.tool = id; this.ui.buildTools(); }
-  pickFor(tool) { return tool === 'paint_biome' ? this.pick.biome : tool === 'place_mineral' ? this.pick.mineral : 0; }
+  selectTool(id) { this.tool = id; this.pickA = null; this.ui.buildTools(); }
 
-  // Nature tab actions that happen at once (section 20): weather control over the visible area,
-  // skip to day or night (the simulation runs through the hours), force a world age.
-  natureAction(id, arg) {
+  // Powers that happen at once (section 20): weather control over the visible area, skip to day or night (the
+  // simulation runs through the hours), start or lock a world age, droughts and cold, the law of natural disasters.
+  action({ id, age }) {
     const w = this.world;
     if (!w) return;
     const [x0, y0] = this.camera.screenToTile(0, 0), [x1, y1] = this.camera.screenToTile(this.camera.viewW, this.camera.viewH);
@@ -234,7 +238,7 @@ class Game {
       w.state.clouds = w.state.clouds.filter((c) => c.type === 'locusts' || c.x < vx0 || c.x > vx1 || c.y < vy0 || c.y > vy1);
     } else if (id === 'weather_rain' || id === 'weather_storm' || id === 'weather_snow') {
       const type = id.slice(8), n = Math.max(3, Math.min(12, Math.round((vx1 - vx0) * (vy1 - vy0) / 600)));
-      for (let k = 0; k < n; k++) spawnCloud(w, type, w.rng.range(vx0, vx1), w.rng.range(vy0, vy1), this.bus);
+      for (let k = 0; k < n; k++) spawnCloud(w, type, w.rng.range(vx0, vx1), w.rng.range(vy0, vy1), this.bus, true);
     } else if (id === 'skip_day' || id === 'skip_night') {
       const lat = latitude(Math.max(0, Math.min(w.size - 1, Math.round(this.camera.y))), w.size);
       const want = id === 'skip_day' ? 'day' : 'night';
@@ -242,9 +246,13 @@ class Game {
       if (id === 'skip_day') this.sim.run(TICKS_PER_HOUR); // into the morning
     } else if (id === 'phylogeny') {
       this.ui.openPhylogeny(); return;
-    } else if (id === 'force_age') {
-      startAge(w, arg, this.bus);
-    }
+    } else if (id === 'countries') {
+      this.ui.showCountries(); return;
+    } else if (age) startAge(w, age, this.bus);
+    else if (id === 'age_lock' || id === 'law_disasters') {
+      const on = id === 'age_lock' ? (w.state.ageLocked = !w.state.ageLocked) : (w.state.laws.naturalDisasters = !w.state.laws.naturalDisasters);
+      this.ui.toast(t(`toast.${id}.${on ? 'on' : 'off'}`)); this.ui.buildTools();
+    } else if (strikes(id)) this.hand.strike(id);
     this.ui.updateTop(true);
   }
   // WorldBox-style: one click places one of the race or species, a drag places more along the way.
@@ -276,12 +284,15 @@ class Game {
   inputHandlers() {
     const inside = (x, y) => this.world && x >= 0 && y >= 0 && x < this.world.size && y < this.world.size;
     return {
-      paints: () => (PAINTING_TOOLS.has(this.tool) || this.tool in CLOUD_TOOLS || SPAWN_TOOLS.has(this.tool)) && !!this.world,
+      paints: () => (PAINTING_TOOLS.has(this.tool) || PICK_TOOLS.has(this.tool) || isDisasterTool(this.tool) || this.tool in CLOUD_TOOLS || SPAWN_TOOLS.has(this.tool) || LAND_BRUSHES.has(this.tool)) && !!this.world,
       start: (x, y, shift) => {
         if (!inside(x, y)) return;
-        if (this.tool in CLOUD_TOOLS) { this.cloudAt = [x, y]; spawnCloud(this.world, CLOUD_TOOLS[this.tool], x, y, this.bus); return; }
+        if (this.tool in CLOUD_TOOLS) { this.cloudAt = [x, y]; spawnCloud(this.world, CLOUD_TOOLS[this.tool], x, y, this.bus, true); return; }
+        if (isDisasterTool(this.tool)) { this.cursor = [x, y]; this.hand.start(this.tool, x, y); return; }
         if (SPAWN_TOOLS.has(this.tool)) { this.spawnAt = [x, y]; this.spawn(this.tool, x, y); return; }
-        this.tools.begin(this.tool, x, y, { ...this.brush, pick: this.pickFor(this.tool) });
+        if (LAND_BRUSHES.has(this.tool)) { this.landAt = true; landStroke(this, x, y, true); return; }
+        const kind = PICK_TOOLS.get(this.tool); // a biome or a mineral: one brush, its own colour
+        this.tools.begin(kind ? kind.brushTool : this.tool, x, y, { ...this.brush, pick: kind ? kind.pick : 0 });
         if (isSeedTool(this.tool)) { dropSeeds(this.tool, x, y, this.brush.size); this.seedAt = [x, y]; }
         this.strokeStart = [x, y]; this.lastApply = performance.now(); this.cursor = [x, y];
         if (shift) this.shiftLine = true;
@@ -292,8 +303,10 @@ class Game {
           if (this.spawnAt && Math.hypot(x - this.spawnAt[0], y - this.spawnAt[1]) >= CONFIG.SPAWN_DRAG_SPACING && inside(x, y)) { this.spawnAt = [x, y]; this.spawn(this.tool, x, y, true); }
           return;
         }
+        if (LAND_BRUSHES.has(this.tool)) { if (this.landAt && inside(x, y)) landStroke(this, x, y, false); return; }
+        if (isDisasterTool(this.tool)) { if (inside(x, y)) this.hand.move(x, y); return; }
         if (this.tool in CLOUD_TOOLS) { // dragging lays a line of clouds
-          if (this.cloudAt && Math.hypot(x - this.cloudAt[0], y - this.cloudAt[1]) >= CONFIG.CLOUD_STAMP_SPACING && inside(x, y)) { this.cloudAt = [x, y]; spawnCloud(this.world, CLOUD_TOOLS[this.tool], x, y, this.bus); }
+          if (this.cloudAt && Math.hypot(x - this.cloudAt[0], y - this.cloudAt[1]) >= CONFIG.CLOUD_STAMP_SPACING && inside(x, y)) { this.cloudAt = [x, y]; spawnCloud(this.world, CLOUD_TOOLS[this.tool], x, y, this.bus, true); }
           return;
         }
         if (shift || this.shiftLine) { this.shiftLine = true; return; } // straight line: applied on release
@@ -303,23 +316,23 @@ class Game {
         if (isSeedTool(this.tool) && (!this.seedAt || Math.hypot(x - this.seedAt[0], y - this.seedAt[1]) >= this.brush.size)) { dropSeeds(this.tool, x, y, this.brush.size); this.seedAt = [x, y]; }
       },
       end: (x, y) => {
-        this.cloudAt = null; this.spawnAt = null;
+        this.cloudAt = null; this.spawnAt = null; this.landAt = false; this.hand.end();
         if (!this.tools.stroke) return;
         if (this.shiftLine) this.tools.line(this.strokeStart[0], this.strokeStart[1], x, y);
         this.tools.end();
         this.shiftLine = false;
         if (this.renderer.hover) this.renderer.hover.line = null;
       },
-      cancel: () => { if (this.tools?.stroke) this.tools.end(); this.shiftLine = false; },
-      inspect: (x, y, fx, fy) => { if (!inside(x, y)) return; if (SPAWN_TOOLS.has(this.tool)) this.spawn(this.tool, x, y); else this.ui.inspect(x, y, fx, fy); },
+      cancel: () => { if (this.tools?.stroke) this.tools.end(); this.shiftLine = false; this.hand.end(); },
+      inspect: (x, y, fx, fy) => { if (!inside(x, y)) return; if (SPAWN_TOOLS.has(this.tool)) this.spawn(this.tool, x, y); else if (isCountryTool(this.tool)) countryClick(this, this.tool, x, y); else this.ui.inspect(x, y, fx, fy); },
       hover: (x, y, shift) => {
         if (x == null || !this.world) { this.renderer.hover = null; return; }
         this.cursor = [x, y];
-        const tool = TERRAIN_TOOLS.find((tl) => tl.id === this.tool), brush = (tool && tool.brush) || (PAINTING_TOOLS.has(this.tool) && !tool);
+        const tool = TERRAIN_TOOLS.find((tl) => tl.id === this.tool), strike = isDisasterTool(this.tool), brush = (tool && tool.brush) || (strike && this.hand.pours(this.tool)) || LAND_BRUSHES.has(this.tool) || PICK_TOOLS.has(this.tool) || (PAINTING_TOOLS.has(this.tool) && !tool);
         const radius = brush ? (this.tool === 'river' ? Math.max(0.5, this.brush.size / 4) : this.brush.size)
-          : this.tool in CLOUD_TOOLS ? 8 : !tool ? 0
+          : this.tool in CLOUD_TOOLS ? 8 : strike ? this.hand.radius(this.tool) : !tool ? 0
           : this.tool === 'volcano' ? CONFIG.VOLCANO_RADIUS : CONFIG.ISLAND_RADIUS[['island_small', 'island_medium', 'island_large'].indexOf(this.tool)];
-        this.renderer.hover = { x, y, radius, shape: brush ? this.brush.shape : 'round', line: (shift || this.shiftLine) && this.tools?.stroke ? this.strokeStart : null };
+        this.renderer.hover = { x, y, radius, shape: brush ? this.brush.shape : 'round', line: (shift || this.shiftLine) && this.tools?.stroke ? this.strokeStart : null, from: this.pickA && { ...this.pickA, color: ARROW[this.pickA.tool] } };
       },
     };
   }
@@ -379,11 +392,12 @@ class Game {
         this.lastApply = now;
         this.tools.apply(this.cursor[0], this.cursor[1]);
       }
+      if (this.hand.at && this.cursor) this.hand.hold(now, this.cursor[0], this.cursor[1]);
     }
     else if (this.demo) this.demoFrame(dt);
     this.camera.update();
     const r0 = performance.now();
-    this.renderer.frame(this.camera, now);
+    this.renderer.frame(this.camera, now, this.world ? this.acc : 0);
     this.renderer.drawMinimap(this.camera);
     p.frameMs += (performance.now() - r0 + simMs - p.frameMs) * 0.1;
     p.simMs += (simMs - p.simMs) * 0.1;

@@ -32,7 +32,7 @@ const LEAF = {
   grain: pal5('#6a5a1e', '#9a8028', '#c8a438', '#e4c454', '#f6e07a'),
   bush: pal5('#1e4420', '#2c6228', '#3e8232', '#5ca23e', '#80c050'),
 };
-const BARK = { wood: pal5('#2a1a10', '#4a3020', '#6a4630', '#8a6040'), dark: pal5('#1a1210', '#2e2420', '#463830', '#5e4c40'), birch: pal5('#2a2622', '#9a968c', '#d8d4c8', '#f4f2ea'), palm: pal5('#3a2a18', '#6a5030', '#8e6c44', '#b08c5c'), stem: pal5('#6a5a48', '#a89880', '#d8ccb4', '#f2ead8') };
+const BARK = { char: pal5('#0b0807', '#1c1512', '#2f2520', '#4a3b33'), wood: pal5('#2a1a10', '#4a3020', '#6a4630', '#8a6040'), dark: pal5('#1a1210', '#2e2420', '#463830', '#5e4c40'), birch: pal5('#2a2622', '#9a968c', '#d8d4c8', '#f4f2ea'), palm: pal5('#3a2a18', '#6a5030', '#8e6c44', '#b08c5c'), stem: pal5('#6a5a48', '#a89880', '#d8ccb4', '#f2ead8') };
 const SNOW = pal5('#9ab0c0', '#c4d2dc', '#e2eaf0', '#f4f8fa', '#ffffff');
 
 // ---------- a tiny seeded RNG and pixel grid ----------
@@ -284,6 +284,7 @@ export function treeTones(look, snow) {
   const P = LEAF[look.leaf];
   return [P[1], P[2], P[3]];
 }
+export const charredTree = (variant) => bake('bare', 'oak', 'char', variant & 1, variant % VARIANTS, false); // a burnt trunk
 export const treeSprite = (look, stage, variant, snow) => bake(look.kind, look.leaf, look.bark, stage, variant % VARIANTS, snow, look.opts);
 
 // Small plants where no tree stands: berry bushes, grain, roots, reeds, flowers, cactus.

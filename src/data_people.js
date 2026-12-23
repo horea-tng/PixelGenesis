@@ -150,7 +150,7 @@ export const MOODLETS = [
   { id: 'complimented', value: 5, days: 1 }, { id: 'gift', value: 6, days: 2 }, { id: 'good_talk', value: 4, days: 0.5 },
   { id: 'brawl', value: -10, days: 1 }, { id: 'won_brawl', value: 6, days: 1 }, { id: 'catharsis', value: 30, days: 3 },
   { id: 'wedding_guest', value: 10, days: 2 }, { id: 'funeral', value: -5, days: 2 }, { id: 'coming_of_age', value: 15, days: 6 },
-  { id: 'name_giving', value: 6, days: 2 }, { id: 'inspired', value: 15, days: 1 }, { id: 'made_art', value: 8, days: 2 },
+  { id: 'name_giving', value: 6, days: 2 }, { id: 'inspired', value: 15, days: 1 }, { id: 'made_art', value: 8, days: 2 }, { id: 'planted_flag', value: 12, days: 3 }, { id: 'fled', value: -25, days: 4 }, { id: 'came_home', value: 18, days: 4 },
   { id: 'injured', value: -10, days: 2 }, { id: 'sick', value: -10, days: 1 }, { id: 'pain', value: -12, days: 0.3 },
   { id: 'goal_fulfilled', value: 30, days: 72 }, { id: 'goal_lost', value: -25, days: 48 }, { id: 'faced_fear', value: -15, days: 1 },
   { id: 'adopted', value: 10, days: 12 }, { id: 'became_chief', value: 20, days: 12 }, { id: 'stole', value: -4, days: 2 },
@@ -208,7 +208,9 @@ export const JOBS = [
   { id: 'woodcutter', skill: 'woodcutting', needs: null }, { id: 'miner', skill: 'mining', needs: null }, { id: 'builder', skill: 'construction', needs: null }, { id: 'farmer', skill: 'farming', needs: null },
   { id: 'toolmaker', skill: 'carpentry', needs: 'stone_tools' }, { id: 'healer', skill: 'medicine', needs: null },
   { id: 'smith', skill: 'smithing', needs: 'bronze' }, { id: 'guard', skill: 'melee', needs: 'bronze' },
-  { id: 'leader', skill: 'leadership', needs: null },
+  { id: 'merchant', skill: 'trade', needs: 'market' }, { id: 'priest', skill: 'preaching', needs: 'shrine' }, { id: 'teacher', skill: 'teaching', needs: 'school' }, { id: 'clerk', skill: 'writing', needs: 'town_hall' }, // these work in the public buildings of a town
+  { id: 'artisan', skill: 'pottery', needs: 'classical' }, { id: 'worker', skill: 'smithing', needs: 'industrial' }, // everyone else in a town of the classical age, and in a factory town
+  { id: 'explorer', skill: 'hunting', needs: null }, { id: 'leader', skill: 'leadership', needs: null },
 ];
 // Career ranks by skill level (section 11).
 export const RANKS = [{ id: 'apprentice', skill: 0 }, { id: 'journeyman', skill: 6 }, { id: 'master', skill: 12 }];
@@ -253,14 +255,14 @@ export const FORAGE = {
 };
 
 // Items (section 13). Materials: p, how good a thing made of it is next to a stone one; era, when people
-// learn to work it; ore, the metal it takes (rare: only from the town's own mines, the others are also
+// learn to work it; last, the last age that still makes arms and tools of it; ore, the metal it takes (rare: only from the town's own mines, the others are also
 // bought from peddlers; dear: for so many times its weight in common metal); c, its colours: main, shade, light.
 export const MATERIALS = {
-  wood: { p: 0.9, c: ['#9a6a3a', '#66421f', '#c08c54'] }, bone: { p: 1, c: ['#e0d4b4', '#a5977a', '#f8f1dc'] }, stone: { p: 1, c: ['#96948e', '#67655f', '#c2bfb8'] },
+  wood: { p: 0.9, c: ['#9a6a3a', '#66421f', '#c08c54'] }, bone: { p: 1, last: 1, c: ['#e0d4b4', '#a5977a', '#f8f1dc'] }, stone: { p: 1, last: 1, c: ['#96948e', '#67655f', '#c2bfb8'] },
   leather: { p: 1, c: ['#8f5e36', '#5e3a1e', '#b58150'] }, cloth: { p: 0.8, c: ['#7d8794', '#525b68', '#a9b3bf'] },
-  obsidian: { p: 1.35, ore: 'obsidian', rare: true, c: ['#3c2f56', '#1b1428', '#9a7cd8'] },
-  copper: { p: 1.1, era: 1, ore: 'copper', c: ['#cc7a42', '#8c4a24', '#f0a670'] }, bronze: { p: 1.3, era: 1, ore: 'copper', c: ['#c28c40', '#835821', '#ecc070'] },
-  iron: { p: 1.55, era: 2, ore: 'iron', c: ['#99a1ab', '#5f6771', '#ccd3da'] }, steel: { p: 1.8, era: 4, ore: 'iron', c: ['#c2ccd6', '#7a8794', '#f4f9fc'] },
+  obsidian: { p: 1.35, last: 2, ore: 'obsidian', rare: true, c: ['#3c2f56', '#1b1428', '#9a7cd8'] },
+  copper: { p: 1.1, era: 1, last: 2, ore: 'copper', c: ['#cc7a42', '#8c4a24', '#f0a670'] }, bronze: { p: 1.3, era: 1, last: 3, ore: 'copper', c: ['#c28c40', '#835821', '#ecc070'] },
+  iron: { p: 1.55, era: 2, last: 6, ore: 'iron', c: ['#99a1ab', '#5f6771', '#ccd3da'] }, steel: { p: 1.8, era: 4, ore: 'iron', c: ['#c2ccd6', '#7a8794', '#f4f9fc'] },
   silver: { p: 1.6, era: 1, ore: 'silver', dear: 5, c: ['#d6dfe8', '#8f9caa', '#ffffff'] }, gold: { p: 2, era: 3, ore: 'gold', dear: 8, c: ['#f2c230', '#a87a18', '#fff2a8'] },
   gems: { p: 2.4, era: 1, ore: 'gems', rare: true, c: ['#e04a6a', '#8e2440', '#ffb0c0'] },
   mythril: { p: 2.2, era: 2, ore: 'mythril', rare: true, c: ['#6fdbe4', '#2f93a4', '#dcffff'] }, adamantine: { p: 2.5, era: 2, ore: 'adamantine', rare: true, c: ['#9d52e2', '#55278c', '#dcb0ff'] },
@@ -269,20 +271,20 @@ const METALS = ['copper', 'bronze', 'iron', 'steel', 'mythril', 'adamantine'], H
 // Item types. from, to: the eras that make them; power: a weapon's blow, the share of a blow armour stops,
 // how much a tool helps; mats: from the poorest to the best; plain: power whatever it is made of; reach:
 // tiles it strikes at; shot: what flies; two: needs both hands; hit: how surely it lands; pierce: share of
-// the armour it ignores; pace: walking speed of who wears it.
+// the armour it ignores; pace: walking speed of who wears it; beat: ticks between two blows or shots.
 export const ITEM_TYPES = {
-  club: { slot: 'weapon', from: 0, to: 1, power: 1, mats: ['wood', 'bone'] },
-  battle_axe: { slot: 'weapon', from: 0, to: 4, power: 1.25, hit: 0.95, mats: HEADS },
-  spear: { slot: 'weapon', from: 0, to: 3, power: 1.15, reach: 2.3, mats: HEADS },
-  bow: { slot: 'weapon', from: 0, to: 4, power: 1.05, reach: 6, hit: 0.75, shot: 'arrow', two: true, mats: ['wood', ...METALS] },
-  sword: { slot: 'weapon', from: 1, to: 5, power: 1.35, hit: 1.05, mats: METALS },
-  mace: { slot: 'weapon', from: 3, to: 5, power: 1.3, pierce: 0.4, mats: METALS },
-  halberd: { slot: 'weapon', from: 4, to: 5, power: 1.5, reach: 2.5, two: true, mats: METALS },
-  crossbow: { slot: 'weapon', from: 4, to: 5, power: 1.3, reach: 6, hit: 0.75, pierce: 0.4, shot: 'bolt', two: true, mats: METALS },
-  musket: { slot: 'weapon', from: 5, to: 6, power: 3, plain: true, reach: 6, hit: 0.65, pierce: 0.6, shot: 'bullet', two: true, mats: ['iron'] },
-  pistol: { slot: 'weapon', from: 6, to: 8, power: 2.6, plain: true, reach: 5, hit: 0.75, pierce: 0.6, shot: 'bullet', two: true, mats: ['iron'] },
-  rifle: { slot: 'weapon', from: 6, to: 8, power: 3.4, plain: true, reach: 7, hit: 0.85, pierce: 0.6, shot: 'bullet', two: true, mats: ['iron'] },
-  machine_gun: { slot: 'weapon', from: 7, to: 8, power: 3.9, plain: true, reach: 7, hit: 0.95, pierce: 0.6, shot: 'burst', two: true, mats: ['iron'] },
+  club: { slot: 'weapon', from: 0, to: 1, power: 1, beat: 14, mats: ['wood', 'bone'] },
+  battle_axe: { slot: 'weapon', from: 0, to: 4, power: 1.25, beat: 15, hit: 0.95, mats: HEADS },
+  spear: { slot: 'weapon', from: 0, to: 3, power: 1.15, beat: 14, reach: 2.3, mats: HEADS },
+  bow: { slot: 'weapon', from: 0, to: 4, power: 1.05, beat: 26, reach: 6, hit: 0.75, shot: 'arrow', two: true, mats: ['wood', ...METALS] },
+  sword: { slot: 'weapon', from: 1, to: 5, power: 1.35, beat: 12, hit: 1.05, mats: METALS },
+  mace: { slot: 'weapon', from: 3, to: 5, power: 1.3, beat: 14, pierce: 0.4, mats: METALS },
+  halberd: { slot: 'weapon', from: 4, to: 5, power: 1.5, beat: 16, reach: 2.5, two: true, mats: METALS },
+  crossbow: { slot: 'weapon', from: 4, to: 5, power: 1.3, beat: 38, reach: 6, hit: 0.75, pierce: 0.4, shot: 'bolt', two: true, mats: METALS },
+  musket: { slot: 'weapon', from: 5, to: 6, power: 3, beat: 46, plain: true, reach: 6, hit: 0.65, pierce: 0.6, shot: 'bullet', two: true, mats: ['iron'] },
+  pistol: { slot: 'weapon', from: 6, to: 8, power: 2.6, beat: 15, plain: true, reach: 5, hit: 0.75, pierce: 0.6, shot: 'bullet', two: true, mats: ['iron'] },
+  rifle: { slot: 'weapon', from: 6, to: 8, power: 3.4, beat: 19, plain: true, reach: 7, hit: 0.85, pierce: 0.6, shot: 'bullet', two: true, mats: ['iron'] },
+  machine_gun: { slot: 'weapon', from: 7, to: 8, power: 3.9, beat: 10, plain: true, reach: 7, hit: 0.95, pierce: 0.6, shot: 'burst', two: true, mats: ['iron'] },
   shield: { slot: 'shield', from: 1, to: 4, power: 0.1, mats: ['wood', 'leather', ...METALS] },
   cap: { slot: 'helmet', from: 0, to: 2, power: 0.04, mats: ['leather'] },
   helmet: { slot: 'helmet', from: 1, to: 5, power: 0.07, mats: METALS },
@@ -303,6 +305,21 @@ export const ITEM_TYPES = {
   knife: { slot: 'tool', from: 0, to: 8, power: 1, mats: HEADS }, sickle: { slot: 'tool', from: 0, to: 8, power: 1, mats: HEADS }, axe: { slot: 'tool', from: 0, to: 8, power: 1, mats: HEADS },
   pick: { slot: 'tool', from: 0, to: 8, power: 1, mats: HEADS }, hoe: { slot: 'tool', from: 0, to: 8, power: 1, mats: HEADS }, hammer: { slot: 'tool', from: 0, to: 8, power: 1, mats: HEADS },
   rod: { slot: 'tool', from: 0, to: 8, power: 1.2, mats: ['wood', 'bone', 'steel'] }, satchel: { slot: 'tool', from: 0, to: 8, power: 1, mats: ['leather'] }, toy: { slot: 'tool', from: 0, to: 8, power: 1, mats: ['wood', 'bone', 'cloth'] },
+};
+// Engines of war (section 19). from, to: the ages that build them; reach, least: how far they throw, in tiles, at
+// most and at least; every: hours between two shots; blow: what a hit does to walls and houses (a wooden house
+// stands about 80); r, hurt: tiles around it where people are hit, and how badly; shell: what flies; arc: how high,
+// as a share of the way; ticks: per tile of it; fire: chance that a house burns; salvo: shots in one go; armour:
+// rolls ahead of the men in an assault; wood, metal: what one costs its town.
+export const ENGINES = {
+  ballista: { from: 2, to: 2, reach: 11, least: 2, every: 1.8, blow: 16, r: 0.7, hurt: 60, shell: 'bolt', arc: 0.08, ticks: 0.9, fire: 0.05, wood: 25, metal: 2 },
+  catapult: { from: 3, to: 3, reach: 14, least: 4, every: 2.6, blow: 34, r: 1.2, hurt: 45, shell: 'stone', arc: 0.5, ticks: 1.7, fire: 0.12, wood: 40, metal: 2 },
+  trebuchet: { from: 4, to: 4, reach: 17, least: 5, every: 3.2, blow: 48, r: 1.3, hurt: 55, shell: 'stone', arc: 0.6, ticks: 1.9, fire: 0.1, wood: 60, metal: 3 },
+  bombard: { from: 5, to: 5, reach: 15, least: 2, every: 3, blow: 46, r: 1, hurt: 70, shell: 'ball', arc: 0.14, ticks: 0.9, fire: 0.15, wood: 15, metal: 8 },
+  field_gun: { from: 6, to: 6, reach: 18, least: 3, every: 2.2, blow: 42, r: 1.6, hurt: 60, shell: 'shell', arc: 0.2, ticks: 0.8, fire: 0.3, wood: 10, metal: 10 },
+  howitzer: { from: 7, to: 8, reach: 23, least: 6, every: 2.8, blow: 72, r: 2.2, hurt: 65, shell: 'shell', arc: 0.42, ticks: 1, fire: 0.35, metal: 12 },
+  tank: { from: 7, to: 8, reach: 9, least: 0, every: 2, blow: 44, r: 1.2, hurt: 60, shell: 'shot', arc: 0.03, ticks: 0.5, fire: 0.25, metal: 16, armour: true },
+  rockets: { from: 8, to: 8, reach: 24, least: 8, every: 6, blow: 34, r: 1.7, hurt: 50, shell: 'rocket', arc: 0.3, ticks: 0.8, fire: 0.45, metal: 14, salvo: 5 },
 };
 // Quality, from the maker's skill, mood and luck; the last one gets a name of its own.
 export const QUALITIES = [{ id: 'crude', mul: 0.85 }, { id: 'normal', mul: 1 }, { id: 'fine', mul: 1.15 }, { id: 'masterwork', mul: 1.35 }, { id: 'legendary', mul: 1.7 }];

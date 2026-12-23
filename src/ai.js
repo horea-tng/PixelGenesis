@@ -4,23 +4,27 @@
 // the people systems with the simulation (movement every tick, thinking every few ticks, body and
 // mind every game hour, family, bands and social life every game day).
 import { CONFIG } from './config.js';
-import { BIOMES, MINERALS } from './data.js';
+import { BIOMES } from './data.js';
 import { TICKS_PER_DAY, TICKS_PER_HOUR, WATER, dateOf, touch } from './world.js';
 import { ensurePeople, alive, ageOf, ticksAtAge, near, rebuildGrid, tileOf, createPerson, spawnCouple, addLog, serializePeople, deserializePeople, relOf } from './entities.js';
-import { soldierThink } from './kingdoms.js';
+import { soldierThink } from './front.js';
+import { civilianThink, inDanger } from './refuge.js';
 import { bodyHour, bodyDay, eat, drink, tdee, fatPct, healthOf, injure } from './body.js';
 import { mindHour, addMoodlet, emote, meetPersonal } from './mind.js';
-import { bandOf, bandDay, joinBand, walkable, findWaterNear, tileFood } from './settlement.js';
-import { findPath } from './path.js';
+import { bandOf, placeOf, bandDay, joinBand, walkable, findWaterNear, tileFood } from './settlement.js';
+import { findPath, wayLength } from './path.js';
 import { interact, socialDay, addSecret, learnSecret } from './social.js';
 import { gainXp, skill, assignJobs, growthDay, jobSkill } from './skills.js';
 import { expr } from './genetics.js';
 import { animal, nearAnimals, startle, hunted, catchFish, kgOf } from './animals.js';
 import { SPECIES } from './data.js';
-import { lacks, craftOwn, carve, forge, itemsDay, blowOf, reachOf, armsOf, hitOf, paceOf, toolBoost, useItem, credit } from './items.js';
-import { siteFor, workSite, workSpot, homeOf, hearthOf, homeSpot, storeSpot, building, buildingsOf, anvilSpot } from './town.js';
+import { outfit, lacks, craftOwn, carve, forge, itemsDay, blowOf, reachOf, armsOf, hitOf, paceOf, toolBoost, useItem, credit } from './items.js';
+import { expedition, track, plantFlag } from './land.js';
+import { mineWish, mineSpot, noWayTo, strike, unload, veinsDay } from './mining.js';
+import { siteFor, workSite, workSpot, homeOf, hearthOf, homeSpot, storeSpot, building, buildingsOf, anvilSpot, staffOf, fellTree } from './town.js';
+import { lack, raw, smelt, trade } from './materials.js';
 
-const ACT = { hunt: 3.2, sleep: 0.95, idle: 1.3, walk: 2.4, forage: 2.8, fish: 2.2, firewood: 3, build_shelter: 3, build: 3.2, toolmaking: 1.7, forge: 3, patrol: 2, make_art: 1.6, socialize: 1.4, play: 2.5, care_sick: 1.8, teach: 1.5, learn: 1.6, bathe: 2, warm: 1.2, eat: 1.3, drink: 1.3, explore: 2.4, flee: 4, sulk: 1.3, steal: 1.6 };
+const ACT = { hunt: 3.2, sleep: 0.95, idle: 1.3, walk: 2.4, forage: 2.8, fish: 2.2, firewood: 3, build_shelter: 3, build: 3.2, toolmaking: 1.7, forge: 3, serve: 1.7, patrol: 2, make_art: 1.6, socialize: 1.4, play: 2.5, care_sick: 1.8, teach: 1.5, learn: 1.6, bathe: 2, warm: 1.2, eat: 1.3, drink: 1.3, explore: 2.4, flee: 4, hide: 1.3, sulk: 1.3, steal: 1.6 };
 const HOUR = TICKS_PER_HOUR;
 const LEISURE = new Set(['socialize', 'play', 'learn', 'explore', 'make_art', 'sulk', 'teach', 'idle', 'bathe', 'warm', 'build_shelter', 'toolmaking']);
 const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
@@ -31,10 +35,11 @@ function goTo(w, p, x, y, inside = false) {
   const ai = p.ai;
   if (inside ? (p.x | 0) === x && (p.y | 0) === y : dist(p.x, p.y, x + 0.5, y + 0.5) < 0.9) { ai.path = null; return true; }
   if (!ai.path?.length || ai.pathGoal !== y * w.size + x) {
-    const cap = CONFIG.PATH_NODE_CAP * (dist(p.x, p.y, x, y) > 35 ? 2 : 1); // settlers and soldiers on a long march look further
-    ai.path = findPath(w, p.x, p.y, x, y, cap) || findPath(w, p.x, p.y, x, y, cap, true);
+    const far = dist(p.x, p.y, x, y), cap = CONFIG.PATH_NODE_CAP * (far > 35 ? 2 : 1); // settlers and soldiers on a long march look further
+    ai.path = findPath(w, p.x, p.y, x, y, cap);
+    if (!ai.path || wayLength(w, p.x, p.y, ai.path) > far * 2 + CONFIG.DETOUR) ai.path = findPath(w, p.x, p.y, x, y, cap, true) || ai.path; // no dry way, or a very long one round: they swim the river
     ai.pathGoal = y * w.size + x;
-    if (!ai.path) { ai.task = null; ai.fails = (ai.fails || 0) + 1; ai.pause = w.tick + CONFIG.NO_WAY_PAUSE; return false; } // no way there: stand and think a while
+    if (!ai.path) { if (ai.task?.rock) { const b = bandOf(w, p); if (b) noWayTo(w, b, ai.task.rock); } if (ai.task?.id === 'scout') ai.quest = null; ai.task = null; ai.fails = (ai.fails || 0) + 1; ai.pause = w.tick + CONFIG.NO_WAY_PAUSE; return false; } // no way there: stand and think a while
   }
   ai.act = ACT.walk;
   return false;
@@ -62,7 +67,9 @@ function moveTick(w) {
     const next = path[0], tx = (next % s) + 0.5 + (p.id * 0.618 % 1 - 0.5) * CONFIG.WALK_SPREAD, ty = ((next / s) | 0) + 0.5 + (p.id * 0.755 % 1 - 0.5) * CONFIG.WALK_SPREAD;
     const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
     let v = p.v || speedOf(p); // the pace of the last hour: age, legs, illness
+    if (p.run > w.tick) v *= CONFIG.RUN;
     const here = tileOf(w, p);
+    if (p.ai.task?.drive) v *= CONFIG.TRUCK_SPEED;
     if (w.tiles.road[here]) v *= CONFIG.ROAD_SPEED; else if (w.tiles.waterType[here] !== WATER.NONE) v *= 0.5;
     if (d <= v) { p.x = tx; p.y = ty; path.shift(); } else { p.x += (dx / d) * v; p.y += (dy / d) * v; }
     if (dx) p.dir = dx > 0 ? 1 : -1;
@@ -72,19 +79,19 @@ function moveTick(w) {
 // ---------- caretakers (section 9): a baby is carried and fed by its mother or another adult ----------
 function caretakerOf(w, p) {
   let c = alive(w, p.motherId);
-  if (c && c.bandId === p.bandId && healthOf(c) > CONFIG.DOWNED_HEALTH) return c;
+  if (c && c.bandId === p.bandId && !c.soldier && healthOf(c) > CONFIG.DOWNED_HEALTH) return c;
   c = alive(w, p.adoptedBy);
-  if (c && c.bandId === p.bandId) return c;
+  if (c && c.bandId === p.bandId && !c.soldier) return c;
   const band = bandOf(w, p);
   if (!band) return null;
   // adoption: a father, a nursing woman, or the adult woman with the fewest small children
   const dad = alive(w, p.fatherId);
-  let best = dad && dad.bandId === p.bandId ? dad : null;
+  let best = dad && dad.bandId === p.bandId && !dad.soldier ? dad : null; // nobody takes a baby to the front
   if (!best) {
     let bestScore = -Infinity;
     for (const id of band.members) {
       const o = alive(w, id);
-      if (!o || ageOf(w, o) < 16) continue;
+      if (!o || o.soldier || ageOf(w, o) < 16) continue;
       const score = (o.sex === 'F' ? 10 : 0) + (o.body.nursing ? 20 : 0) + (relOf(o, p.id).familiarity || 0) / 5 - o.children.length;
       if (score > bestScore) { bestScore = score; best = o; }
     }
@@ -95,13 +102,15 @@ function caretakerOf(w, p) {
 
 function careHour(w, p) {
   const age = p.age;
-  if (age >= CONFIG.TODDLER_UNTIL) return;
+  if (age >= CONFIG.TODDLER_UNTIL) { const c = alive(w, p.ai.carriedBy); if (c?.move) p.move = { ...c.move }; p.ai.carriedBy = null; return; } // too big for the arm: on foot from here
   const c = caretakerOf(w, p);
   p.ai.act = age < 1 ? 1.1 : 1.6;
   if (!c) { p.ai.carriedBy = null; return; }
-  if (age < 1) p.ai.carriedBy = c.id; else p.ai.carriedBy = null;
-  const need = tdee(p) / CONFIG.HOURS_PER_DAY * 1.2;
-  const band0 = bandOf(w, p);
+  p.ai.carriedBy = age < 1 || c.trek || c.move ? c.id : null; // on the flight, or on the way to a new town, the little ones ride too
+  if (p.ai.carriedBy) p.ai.path = null;
+  p.trek = 0; if (p.host !== c.host) p.host = c.host;
+  const need = tdee(p) / CONFIG.HOURS_PER_DAY * (p.body.hunger < 50 ? 4 : 1.2); // a hungry child gets a real meal
+  const band0 = placeOf(w, p);
   if (dist(c.x, c.y, p.x, p.y) >= 4) { // the camp, or whoever is at home, looks after a toddler whose carer is away
     if (age >= 1 && band0 && band0.store > need && p.body.hunger < 80 && (homeOf(w, p) || dist(p.x, p.y, band0.campX, band0.campY) < CONFIG.CAMP_RADIUS * 3)) band0.store -= eat(p, need);
     if (age >= 1 && p.body.thirst < 50 && band0?.water) drink(p);
@@ -111,7 +120,7 @@ function careHour(w, p) {
   const milk = c.id === p.motherId && c.body.nursing && fatPct(c.body) > CONFIG.ESSENTIAL_FAT_PCT.F + 2;
   if (milk || age < 0.5 && c.body.nursing) eat(p, need);
   else {
-    const band = bandOf(w, p);
+    const band = placeOf(w, p);
     if (band && band.store > need) band.store -= eat(p, need);
     else if (c.inventory.food > need) c.inventory.food -= eat(p, need);
   }
@@ -138,11 +147,24 @@ function threatNear(w, p) {
   return null;
 }
 
+// Wake up, drop everything and run about `far` tiles away from (fx, fy): straight away, or aside when that is water.
+export function runFrom(w, p, fx, fy, far, moodlet) {
+  p.body.asleep = false;
+  const a = Math.atan2(p.y - fy, p.x - fx);
+  for (const turn of [0, 0.7, -0.7, 1.4, -1.4]) {
+    const x = Math.round(p.x + Math.cos(a + turn) * far), y = Math.round(p.y + Math.sin(a + turn) * far);
+    if (x < 1 || y < 1 || x >= w.size - 1 || y >= w.size - 1 || !walkable(w, y * w.size + x)) continue;
+    p.ai.task = { id: 'flee', x, y, hours: 0.5, phase: 'go' }; p.ai.path = null; p.mind.needs.safety = 0; emote(p, 'fear'); addMoodlet(w, p, moodlet);
+    return true;
+  }
+  return false;
+}
+
 function choose(w, p, rng, band) {
   const b = p.body, m = p.mind, age = p.age, child = age < 13, opts = [];
   const camp = band ? [band.campX, band.campY] : [p.x | 0, p.y | 0];
   const atCampDist = dist(p.x, p.y, camp[0], camp[1]);
-  const storeDays = band ? band.store / Math.max(1, band.members.length * CONFIG.BAND_KCAL_PER_HEAD_DAY) : 0;
+  const storeDays = band ? band.store / Math.max(1, (band.members.length + (band.guests || 0)) * CONFIG.BAND_KCAL_PER_HEAD_DAY) : 0;
   const jobBonus = (job) => (p.job === job ? 1.4 : 1);
   const workMul = (p.traits.includes('lazy') ? 0.8 : p.traits.includes('diligent') ? 1.2 : 1) * (p.traits.includes('workaholic') ? 1.15 : 1);
   const night = sleepy(w, p);
@@ -155,29 +177,34 @@ function choose(w, p, rng, band) {
   opts.push(['socialize', m.needs.social < 60 ? 4 * urg(m.needs.social) / 10 * (0.6 + m.big.extraversion / 100) + (p.ai.date ? 4 : 0) : (p.ai.date ? 6 : 1)]);
   opts.push(['bathe', b.hygiene < 35 ? 2 * urg(b.hygiene) / 10 + 2 : 0]);
   if (!night) {
-    const season = dateOf(w.tick).season, target = CONFIG.STORE_TARGET_DAYS * CONFIG.STORE_SEASON_MUL[season];
-    const foodNeed = band ? Math.max(0, 1 - storeDays / target) : 1;
+    const era = band?.era || 0, urban = !!band?.settled && era >= 5 && (band.stage || 0) >= 3; // a town of the later ages lives off its fields and docks: nobody goes picking berries unless the granary is nearly empty
+    const season = dateOf(w.tick).season, target = CONFIG.STORE_TARGET_DAYS * (urban ? 1 : CONFIG.STORE_SEASON_MUL[season]);
+    const foodNeed = band ? Math.max(0, 1 - storeDays / target) : 1, pick = urban ? 0 : 4;
     if (!child || age >= 8) {
-      opts.push(['forage', (CONFIG.WORK_SCORE * foodNeed + (b.hunger < 40 && !hasFood ? 25 : 0) + 4) * jobBonus('gatherer') * workMul * (child ? 0.5 : 1)]);
-      if (band && band.nearWater && age >= 10) opts.push(['fish', (CONFIG.WORK_SCORE * foodNeed * 0.9 + 4) * jobBonus('fisher') * workMul]);
-      if (band && band.game > 0 && age >= 14) opts.push(['hunt', (CONFIG.WORK_SCORE * foodNeed * 0.9 + (p.job === 'hunter' ? CONFIG.HUNT_SCORE : 4)) * jobBonus('hunter') * workMul]);
+      opts.push(['forage', (CONFIG.WORK_SCORE * foodNeed + (b.hunger < 40 && !hasFood ? 25 : 0) + pick) * jobBonus('gatherer') * workMul * (child ? 0.5 : 1)]);
+      if (band && band.nearWater && age >= 10) opts.push(['fish', (CONFIG.WORK_SCORE * foodNeed * 0.9 + pick) * jobBonus('fisher') * workMul]);
+      if (band && band.game > 0 && age >= 14) opts.push(['hunt', (CONFIG.WORK_SCORE * foodNeed * 0.9 + (p.job === 'hunter' ? CONFIG.HUNT_SCORE : pick)) * jobBonus('hunter') * workMul]);
     }
     if (band && !child) {
-      opts.push(['firewood', band.fuel < CONFIG.FIRE_FUEL_TARGET ? (14 + (CONFIG.FIRE_FUEL_TARGET - band.fuel) * 3) * jobBonus('woodcutter') * workMul : 0]);
-      if (band.settled) { // a town fells trees for timber and mines its deposits for stone and ore
-        const n = band.members.length, woodNeed = Math.max(0, 1 - (band.wood || 0) / (CONFIG.WOOD_PER_PERSON * n)), stoneNeed = Math.max(0, 1 - (band.stone || 0) / (CONFIG.STONE_PER_PERSON * n));
-        opts.push(['chop', woodNeed > 0 ? (3 + 14 * woodNeed) * jobBonus('woodcutter') * workMul * (p.job === 'woodcutter' ? 1.6 : 1) : p.job === 'woodcutter' && (band.wood || 0) < 3 * CONFIG.WOOD_PER_PERSON * n ? 8 * workMul : 0]); // the town's woodcutters keep at it
-        const ores = Object.values(band.ores || {}).reduce((a, b) => a + b, 0), oreNeed = Math.max(0, 1 - ores / (CONFIG.ORE_PER_PERSON * n));
-        if ((band.stage || 0) >= 1 && (stoneNeed > 0 ? depositsNear(w, band).length : oreNeed > 0 && depositsNear(w, band, true).length)) opts.push(['mine', (2 + 8 * Math.max(stoneNeed, oreNeed * 0.6)) * jobBonus('miner') * workMul * (p.job === 'miner' ? 1.6 : 1)]);
+      opts.push(['firewood', band.fuel < CONFIG.FIRE_FUEL_TARGET ? (14 + (CONFIG.FIRE_FUEL_TARGET - band.fuel) * 3) * jobBonus('woodcutter') * workMul + (!band.fire && b.warmth < 50 ? 40 : 0) : 0]); // the fire is out and they are cold: this first
+      const frail = b.damage.starve > CONFIG.FRAIL; // too weak for the long way out: they stay and eat until they are well again
+      if (band.settled) { // a town fells trees for timber and breaks rocks for stone and ore
+        const timber = lack(band, 0), ore = Math.min(1, mineWish(w, band)), free = !frail && (!p.job || p.job === 'builder' || p.job === 'gatherer' || p.job === 'fisher' || p.job === 'artisan' || p.job === 'worker'); // rocks to break, or the mine; whoever has no post of their own lends a hand
+        opts.push(['chop', p.job === 'woodcutter' && !frail ? CONFIG.MINE_SCORE * (0.3 + timber) * workMul : free && timber > 0 ? (2 + 14 * timber) * workMul : 0]);
+        if (ore > 0) opts.push(['mine', p.job === 'miner' && !frail ? CONFIG.MINE_SCORE * (0.5 + ore) * workMul : free ? (2 + 12 * ore) * workMul : 0]);
+        const post = p.job === 'artisan' ? homeOf(w, p) : buildingsOf(w, band).find((q) => q.built && staffOf(q.type, era)?.[0] === p.job);
+        if (post) opts.push(['serve', CONFIG.SERVE_SCORE * workMul]);
       }
       opts.push(['build_shelter', !band.settled && band.shelter < 2 && (season === 3 || season === 0 || p.job === 'builder') ? 9 * jobBonus('builder') * workMul : 0]);
       const site = siteFor(w, band, p);
       if (site) opts.push(['build', (site.type === 'field' && site.built ? CONFIG.FARM_SCORE * (1 + foodNeed) : CONFIG.BUILD_SCORE) * jobBonus(site.type === 'field' ? 'farmer' : 'builder') * workMul]);
       // whoever lacks a tool or a weapon makes one, unless the town has a smith; smiths and toolmakers work for all
       const short = p.job === 'smith' || p.job === 'toolmaker' ? Object.values(band.need || {}).some((n) => n > 0) : false;
-      opts.push(['toolmaking', lacks(p, band.era || 0) ? (band.smithy ? 2 : 10) : p.job === 'toolmaker' && short ? 10 * workMul : 0]);
-      if (p.job === 'smith' && band.smithy) opts.push(['forge', short ? CONFIG.FORGE_SCORE * workMul : 0]);
+      opts.push(['toolmaking', lacks(p, band.era || 0) ? (band.smithy ? 2 : CONFIG.FORGE_SCORE) : p.job === 'toolmaker' && short ? 10 * workMul : 0]);
+      if (p.job === 'smith' && band.smithy) opts.push(['forge', (short && band.noMetal !== Math.floor(w.tick / TICKS_PER_DAY)) || (raw(band) > 1 && lack(band, 2, false) > 0) ? CONFIG.FORGE_SCORE * workMul : 0]);
       if (p.job === 'guard') opts.push(['patrol', CONFIG.PATROL_SCORE * workMul]);
+      if (p.ai.quest && (p.job !== 'explorer' || frail)) p.ai.quest = null;
+      if (p.ai.quest || (p.job === 'explorer' && !frail && band.kingdom && !(p.ai.rested > w.tick) && b.rest > 45 && b.hunger > 45 && b.thirst > 45 && storeDays > 1)) opts.push(['scout', CONFIG.SCOUT_SCORE]);
       opts.push(['make_art', m.personal.create.weight * (100 - m.personal.create.met) / 60 * (m.inspired ? 2 : 1)]);
       opts.push(['explore', (m.personal.nature.weight + m.personal.alone.weight) * (100 - m.personal.nature.met) / 120 + (m.goal === 'see_world' ? 3 : 0)]);
       const sick = band.members.map((id) => alive(w, id)).find((o) => o && o !== p && !o.ai.caredBy && (o.body.ill.some((d) => d.phase === 'ill') || o.body.injuries.some((x) => !x.bandaged)));
@@ -193,9 +220,17 @@ function choose(w, p, rng, band) {
   opts.push(['idle', atCampDist > CONFIG.CAMP_RADIUS * 3 ? 4 : 2]);
   let best = 'idle', bestV = -1;
   for (const [id, v] of opts) { const s = v + rng.range(0, CONFIG.AI_NOISE); if (v > 0 && s > bestV) { bestV = s; best = id; } }
-  return start(w, p, best, rng, band, camp);
+  const t = start(w, p, best, rng, band, camp);
+  return t && w.state.fronts?.length && best !== 'drink' && (best !== 'firewood' || band?.fire) && inDanger(w, p, t) ? { id: 'idle', x: p.x | 0, y: p.y | 0, hours: 1, phase: 'go' } : t; // nobody goes fishing between the lines
 }
 
+// For work far from the town: food for the way and a skin of water, taken along when they set out from home.
+function pack(p, band, days) {
+  if (dist(p.x, p.y, band.campX, band.campY) > (band.reach || CONFIG.CAMP_RADIUS) + 6) return;
+  unload(p, band); // a load still on their back from last time
+  const bag = Math.max(0, Math.min(tdee(p) * days - p.inventory.food, band.store * 0.05));
+  p.inventory.food += bag; band.store -= bag; p.inventory.water = Math.ceil(days * 2);
+}
 // Build the task: where to go and for how long (hours of work once there).
 function start(w, p, id, rng, band, camp) {
   const season = dateOf(w.tick).season, R = CONFIG.FORAGE_RADIUS;
@@ -205,7 +240,7 @@ function start(w, p, id, rng, band, camp) {
   const townSpot = () => {
     if (!band?.settled) return campSpot();
     const r = rng.float(), h = homeOf(w, p), list = buildingsOf(w, band), b = r < 0.4 ? h : r < 0.65 + Math.min(0.3, band.members.length / 600) ? list[rng.int(0, Math.max(0, list.length - 1))] : null;
-    if (b?.door !== undefined) { const x = b.door % w.size, y = (b.door / w.size) | 0, dx = rng.int(-1, 1), dy = rng.int(0, 1), i = (y + dy) * w.size + x + dx; return w.tiles.building[i] <= 0 && walkable(w, i) ? [x + dx, y + dy] : [x, y]; }
+    if (b?.door !== undefined && dist(b.x, b.y, camp[0], camp[1]) < band.reach + 3) { const x = b.door % w.size, y = (b.door / w.size) | 0, dx = rng.int(-1, 1), dy = rng.int(0, 1), i = (y + dy) * w.size + x + dx; return w.tiles.building[i] <= 0 && walkable(w, i) ? [x + dx, y + dy] : [x, y]; }
     const a = rng.range(0, Math.PI * 2), d = rng.range(1.8, CONFIG.PLAZA_RADIUS);
     return [Math.round(camp[0] + Math.cos(a) * d), Math.round(camp[1] + Math.sin(a) * d)];
   };
@@ -247,8 +282,13 @@ function start(w, p, id, rng, band, camp) {
       const [x, y, inside] = anvilSpot(w, s, p);
       return T(x, y, CONFIG.FORGE_HOURS, { inside });
     }
+    case 'serve': { // at their post in one of the town's buildings; a craftsman works at home
+      const era = band.era || 0, list = p.job === 'artisan' ? [] : buildingsOf(w, band).filter((b) => b.built && staffOf(b.type, era)?.[0] === p.job), b = list[p.id % list.length] || homeOf(w, p);
+      if (!b) return null;
+      return b.type === 'market' || b.type === 'dock' ? T(...workSpot(w, b, rng), CONFIG.SERVE_HOURS) : T(...homeSpot(b), CONFIG.SERVE_HOURS, { inside: true });
+    }
     case 'patrol': { const list = band.roads?.i, i = list?.length ? list[rng.int(0, list.length - 1)] : -1; return i >= 0 && walkable(w, i) && w.tiles.building[i] <= 0 ? T(i % w.size, (i / w.size) | 0, 0.5) : T(...walkSpot(townSpot()), 0.5); }
-    case 'sleep': case 'warm': { const h = hearthOf(w, band, p); return h ? T(...homeSpot(h), id === 'sleep' ? 8 : 1.5, { inside: true }) : T(...walkSpot(campSpot()), id === 'sleep' ? 8 : 1.5); }
+    case 'sleep': case 'warm': { if (id === 'sleep' && p.ai.quest && dist(p.x, p.y, camp[0], camp[1]) > 18) return T(p.x | 0, p.y | 0, 7); const h = hearthOf(w, band, p); return h ? T(...homeSpot(h), id === 'sleep' ? 8 : 1.5, { inside: true }) : T(...walkSpot(campSpot()), id === 'sleep' ? 8 : 1.5); }
     case 'idle': case 'build_shelter': case 'toolmaking': case 'make_art': return T(...walkSpot(townSpot()), id === 'idle' ? 1 : 2.5);
     case 'forage': {
       let best = null, bestV = 0;
@@ -291,20 +331,22 @@ function start(w, p, id, rng, band, camp) {
         const i = +k, x = i % w.size, y = (i / w.size) | 0, d = dist(x, y, camp[0], camp[1]);
         if (w.tiles.treeAge[i] && d < R * 1.6 && d < bestD) { bestD = d; best = [x, y]; }
       }
-      if (best) return T(best[0], best[1], CONFIG.CHOP_HOURS);
+      const drive = (band?.era || 0) >= 7; // by truck
+      if (best) return T(best[0], best[1], CONFIG.CHOP_HOURS, { drive });
       for (let k = 0; k < 40; k++) {
         const x = Math.round(camp[0] + rng.range(-R * 1.4, R * 1.4)), y = Math.round(camp[1] + rng.range(-R * 1.4, R * 1.4));
         if (x < 0 || y < 0 || x >= w.size || y >= w.size) continue;
         const i = y * w.size + x, d = dist(x, y, camp[0], camp[1]);
         if (w.tiles.treeAge[i] >= CONFIG.CHOP_MIN_AGE && walkable(w, i) && d < bestD) { bestD = d; best = [x, y]; }
       }
-      return best ? T(best[0], best[1], CONFIG.CHOP_HOURS) : null;
+      if (best) pack(p, band, 0.5);
+      return best ? T(best[0], best[1], CONFIG.CHOP_HOURS, { drive }) : null;
     }
     case 'mine': {
-      const list = depositsNear(w, band, (band.stone || 0) >= CONFIG.STONE_PER_PERSON * band.members.length); // enough stone: only ore and gems
-      if (!list.length) return null;
-      const i = list[rng.int(0, Math.min(5, list.length - 1))];
-      return T(i % w.size, (i / w.size) | 0, CONFIG.MINE_HOURS);
+      const m = mineSpot(w, band, p);
+      if (!m) return null;
+      pack(p, band, Math.max(0.5, dist(m.x, m.y, camp[0], camp[1]) / 30)); // food and water for the way there and back
+      return T(m.x, m.y, CONFIG.MINE_HOURS, m.shaft ? { shaft: m.shaft, inside: true } : { rock: m.rock, drive: (band.era || 0) >= 7 });
     }
     case 'socialize': {
       const date = p.ai.date && alive(w, p.ai.date);
@@ -321,7 +363,8 @@ function start(w, p, id, rng, band, camp) {
       return target ? T(target.x | 0, target.y | 0, 1, { target: target.id }) : null;
     }
     case 'care_sick': case 'teach': case 'steal': case 'learn': {
-      const band2 = band;
+      const band2 = band, school = id === 'learn' && buildingsOf(w, band).find((b) => b.built && b.type === 'school');
+      if (school) return T(...homeSpot(school), 3, { inside: true, school: true });
       let target = null;
       for (const tid of band2.members) {
         const o = alive(w, tid);
@@ -336,6 +379,13 @@ function start(w, p, id, rng, band, camp) {
       return T(target.x | 0, target.y | 0, id === 'steal' ? 0.2 : 1.5, { target: target.id });
     }
     case 'play': { const at = townSpot(); return T(...walkSpot([at[0] + rng.int(-3, 3), at[1] + rng.int(-3, 3)]), 1); }
+    case 'scout': { // off to a place nobody has been to, with food for the way; an expedition broken off for water or sleep goes on after it
+      if (p.ai.quest && w.tick - p.ai.quest.since > CONFIG.SCOUT_DAYS * TICKS_PER_DAY) p.ai.quest = null;
+      const q = (p.ai.quest ||= expedition(w, p, band, rng));
+      if (!q) { p.ai.rested = w.tick + TICKS_PER_DAY; return null; }
+      pack(p, band, 2);
+      return T(q.x, q.y, 0.6);
+    }
     case 'explore': { const a = rng.range(0, Math.PI * 2), d = rng.range(10, CONFIG.EXPLORE_RANGE); const x = Math.round(camp[0] + Math.cos(a) * d), y = Math.round(camp[1] + Math.sin(a) * d); return x > 0 && y > 0 && x < w.size && y < w.size && walkable(w, y * w.size + x) ? T(x, y, 1) : null; }
     default: return null;
   }
@@ -371,14 +421,15 @@ function work(w, p, rng, band) {
     return;
   }
   if (t.phase === 'go') {
+    if (t.id === 'scout') track(w, p);
     if (goTo(w, p, t.x, t.y, t.inside)) { t.phase = 'work'; t.until = w.tick + Math.round(t.hours * HOUR); onArrive(w, p, t, null, rng, band); }
-    else if (w.tick - (t.started ||= w.tick) > CONFIG.TASK_TIMEOUT_HOURS * HOUR) p.ai.task = null;
+    else if (w.tick - (t.started ||= w.tick) > CONFIG.TASK_TIMEOUT_HOURS * HOUR * (t.id === 'scout' ? 2 : 1)) p.ai.task = null;
     return;
   }
   if (t.phase === 'back') { // carry the harvest home
     if (band && !t.to) t.to = storeSpot(w, band, p) || [band.campX, band.campY + 2]; // to the granary or the market, else to the fire
     if (!band || goTo(w, p, t.to[0], t.to[1])) {
-      if (band) { band.store += p.inventory.food * 0.9; p.inventory.food = 0; }
+      if (band) { band.store += p.inventory.food * 0.9; p.inventory.food = 0; unload(p, band); }
       p.ai.task = null;
     }
     return;
@@ -388,7 +439,7 @@ function work(w, p, rng, band) {
   if (t.id === 'sleep' && (b.thirst < 12 || b.hunger < 8)) { b.asleep = false; p.ai.task = null; return; } // woken by thirst or hunger
   if (t.id !== 'sleep' && (b.hunger < 20 || b.thirst < 20)) {
     if (b.hunger < 20 && p.inventory.food > 100) p.inventory.food -= eat(p, Math.min(p.inventory.food, tdee(p) * CONFIG.MEAL_SHARE));
-    if (b.thirst < 20) { const s = findWaterNear(w, p.x, p.y, 3); if (s) drink(p); else if (['forage', 'fish', 'firewood'].includes(t.id)) { finish(w, p, t, rng, band); return; } else { p.ai.task = null; return; } }
+    if (b.thirst < 20) { const s = findWaterNear(w, p.x, p.y, 3); if (s) drink(p); else if (['forage', 'fish', 'firewood', 'mine'].includes(t.id)) { finish(w, p, t, rng, band); return; } else { p.ai.task = null; return; } }
   }
   if (t.id === 'sleep') {
     b.asleep = true;
@@ -454,33 +505,18 @@ function onArrive(w, p, t, o, rng, band) {
   if (t.id === 'drink' || t.id === 'forge') drink(p); // a smithy has its water trough
 }
 
-// Deposits a town can reach: the nearest few dozen within MINE_RADIUS of the plaza, kept for a day.
-const PLAIN = new Set(['stone', 'clay', 'salt']);
-function depositsNear(w, band, oresOnly = false) {
-  const key = oresOnly ? '_ores' : '_deps';
-  if (band[key] && band[key].day === Math.floor(w.tick / TICKS_PER_DAY)) return band[key].list;
-  const s = w.size, R = CONFIG.MINE_RADIUS, list = [];
-  for (let y = Math.max(0, band.campY - R); y <= Math.min(s - 1, band.campY + R); y++) for (let x = Math.max(0, band.campX - R); x <= Math.min(s - 1, band.campX + R); x++) {
-    const i = y * s + x;
-    if (w.tiles.resource[i] && w.tiles.resourceAmount[i] > 0 && walkable(w, i) && !(oresOnly && PLAIN.has(MINERALS[w.tiles.resource[i] - 1].id))) list.push([dist(x, y, band.campX, band.campY), i]);
-  }
-  list.sort((a, b) => a[0] - b[0]);
-  band[key] = { day: Math.floor(w.tick / TICKS_PER_DAY), list: list.slice(0, 30).map(([, i]) => i) };
-  return band[key].list;
-}
-
 function finish(w, p, t, rng, band) {
   const season = dateOf(w.tick).season, m = p.mind, i = tileOf(w, p);
   const wear = () => useItem(p, 'tool');
   const ageMul = p.age < 13 ? 0.4 : p.age < 16 ? 0.75 : p.age > 65 ? 0.6 : 1;
-  const weak = p.body.ill.some((d) => d.phase === 'ill') ? 0.6 : 1;
-  m.needs.purpose = Math.min(100, m.needs.purpose + (['forage', 'fish', 'firewood', 'chop', 'mine', 'build_shelter', 'toolmaking', 'forge', 'patrol', 'make_art', 'care_sick', 'teach'].includes(t.id) ? 25 : 0));
+  const weak = p.body.ill.some((d) => d.phase === 'ill') ? 0.6 : 1, better = 1 + (band?.era || 0) * CONFIG.ERA_GATHER_MUL; // saws, drills and trucks of the later ages
+  m.needs.purpose = Math.min(100, m.needs.purpose + (['forage', 'fish', 'firewood', 'chop', 'mine', 'build_shelter', 'toolmaking', 'forge', 'serve', 'patrol', 'make_art', 'care_sick', 'teach', 'scout'].includes(t.id) ? 25 : 0));
   meetPersonal(p, t.id);
   switch (t.id) {
     case 'eat': {
       const want = tdee(p); // eat until full (eat() stops at a full stomach)
       if (p.inventory.food > 150) p.inventory.food -= eat(p, Math.min(want, p.inventory.food));
-      else if (band && dist(p.x, p.y, band.campX, band.campY) < Math.max(CONFIG.CAMP_RADIUS * 2, (band.reach || 0) + 4)) { const e = eat(p, Math.min(want, band.store)); band.store -= e; if (e > 0 && band.store > band.members.length * 4000) { addMoodlet(w, p, 'good_meal'); band.store -= CONFIG.PACKED_KCAL; p.inventory.food += CONFIG.PACKED_KCAL; } } // full, and something for the road
+      else if (band && dist(p.x, p.y, band.campX, band.campY) < Math.max(CONFIG.CAMP_RADIUS * 2, (band.reach || 0) + 4)) { const e = eat(p, Math.min(want, band.store)); band.store -= e; if (e > 0 && band.store > Math.max(1, band.members.length + (band.guests || 0)) * 4000) { addMoodlet(w, p, 'good_meal'); band.store -= CONFIG.PACKED_KCAL; p.inventory.food += CONFIG.PACKED_KCAL; } } // full, and something for the road
       if (p.body.thirst < 70 && band?.water && dist(p.x, p.y, band.water[0], band.water[1]) < Math.max(CONFIG.CAMP_RADIUS + 2, band.settled ? band.reach || 0 : 0)) drink(p); // water skins at camp, jugs at home
       break;
     }
@@ -505,33 +541,24 @@ function finish(w, p, t, rng, band) {
       t.phase = 'back';
       return;
     }
-    case 'firewood': if (band) band.fuel += (t.scrub ? 0.5 : 1.5) * toolBoost(p, 1.5, 'axe') * ageMul; gainXp(p, 'woodcutting', 1); wear(); if (!t.scrub && w.tiles.vegDensity[i] > 5) { w.tiles.vegDensity[i] -= 3; touch(w, i); } t.phase = 'back'; return;
+    case 'firewood': if (band) { band.fuel += (t.scrub ? 0.5 : 1.5) * toolBoost(p, 1.5, 'axe') * ageMul; band.fire = true; } gainXp(p, 'woodcutting', 1); wear(); if (!t.scrub && w.tiles.vegDensity[i] > 5) { w.tiles.vegDensity[i] -= 3; touch(w, i); } t.phase = 'back'; return;
     case 'chop': { // axe blows add up; a tree falls after CHOP_WORK hours and gives timber and firewood
       if (!band || !w.tiles.treeAge[i]) break;
       const chops = (w.state.chops ||= {});
-      chops[i] = (chops[i] || 0) + t.hours * toolBoost(p, 1.5, 'axe') * (0.6 + skill(p, 'woodcutting') / 25) * ageMul * weak;
+      chops[i] = (chops[i] || 0) + t.hours * toolBoost(p, 1.5, 'axe') * (0.6 + skill(p, 'woodcutting') / 25) * ageMul * weak * better;
       gainXp(p, 'woodcutting', t.hours); wear();
       if (chops[i] >= CONFIG.CHOP_WORK) {
-        delete chops[i];
-        const age = w.tiles.treeAge[i];
-        w.tiles.treeAge[i] = 0; w.tiles.vegDensity[i] = Math.min(w.tiles.vegDensity[i], 20); touch(w, i);
-        band.wood = (band.wood || 0) + CONFIG.TREE_WOOD * Math.min(1, age / CONFIG.TREE_MATURE_YEARS); band.fuel += 1;
-        (w.state.felled ||= []).push({ x: i % w.size, y: (i / w.size) | 0, tick: w.tick }); // a falling tree, drawn for a moment
-        if (w.state.felled.length > 40) w.state.felled.shift();
+        delete chops[i]; p.inventory.timber = (p.inventory.timber || 0) + fellTree(w, i); band.fuel += 1;
+        t.phase = 'back'; // the timber is carried home
+        return;
       }
       break;
     }
-    case 'mine': { // stone and ore out of the deposit; an empty deposit is gone from the map
-      const r = w.tiles.resource[i];
-      if (!band || !r) break;
-      const take = Math.min(w.tiles.resourceAmount[i], Math.ceil(CONFIG.MINE_UNITS_PER_HOUR * t.hours * toolBoost(p, 1.5, 'pick') * (0.6 + skill(p, 'mining') / 25) * ageMul * weak));
-      w.tiles.resourceAmount[i] -= take;
-      if (w.tiles.resourceAmount[i] <= 0) { w.tiles.resource[i] = 0; w.tiles.resourceAmount[i] = 0; touch(w, i); band._deps = band._ores = null; }
-      const id = MINERALS[r - 1].id;
-      if (id === 'stone' || id === 'clay' || id === 'salt') band.stone = (band.stone || 0) + take;
-      else { band.ores ||= {}; band.ores[id] = (band.ores[id] || 0) + take; }
+    case 'mine': { // a shift's worth breaks off the rock and is carried home
+      if (!band || !strike(w, p, band, t, CONFIG.MINE_UNITS_PER_HOUR * t.hours * toolBoost(p, 1.5, 'pick') * (0.8 + skill(p, 'mining') / 15) * ageMul * weak * better, rng)) break;
       gainXp(p, 'mining', t.hours); wear();
-      break;
+      t.phase = 'back';
+      return;
     }
     case 'build': {
       const site = band?.settled ? building(w, t.site) : null;
@@ -540,7 +567,16 @@ function finish(w, p, t, rng, band) {
     }
     case 'build_shelter': if (band) { band.shelterWork += t.hours * (1 + skill(p, 'construction') / 10); if (band.shelter < 2 && band.shelterWork >= (band.shelter + 1) * CONFIG.SHELTER_WORK) { band.shelter++; band.shelterWork = 0; } } gainXp(p, 'construction', t.hours); break;
     case 'toolmaking': if (lacks(p, band?.era || 0)) craftOwn(w, p, band, rng); else if (band) forge(w, p, band, rng); break;
-    case 'forge': if (band) forge(w, p, band, rng); break;
+    case 'forge': if (band) { forge(w, p, band, rng); smelt(band, CONFIG.SMELT_UNITS * (0.8 + skill(p, 'smithing') / 15)); } break;
+    case 'serve': { // what a shift is good for: trade, metal out of ore, knowledge, comfort
+      if (!band) break;
+      gainXp(p, jobSkill(p.job), t.hours);
+      if (p.job === 'merchant') trade(band, CONFIG.TRADE_UNITS); else if (p.job === 'artisan') trade(band, CONFIG.CRAFT_UNITS);
+      else if (p.job === 'worker') { if (raw(band) > 1 && lack(band, 2, false) > 0) smelt(band, CONFIG.SMELT_FACTORY); else trade(band, CONFIG.CRAFT_UNITS); }
+      else if (p.job === 'teacher' || p.job === 'clerk') band.study = (band.study || 0) + CONFIG.STUDY_SHIFT;
+      else if (p.job === 'priest') near(w, p.x, p.y, 10, (o) => { if (o.mind) { o.mind.needs.comfort = Math.min(100, o.mind.needs.comfort + 8); o.mind.needs.social = Math.min(100, o.mind.needs.social + 5); } });
+      break;
+    }
     case 'patrol': gainXp(p, 'melee', 0.5); gainXp(p, 'archery', 0.3); break;
     case 'make_art': carve(w, p, band, rng); if (band) band.art++; addMoodlet(w, p, 'made_art'); gainXp(p, 'art', t.hours); if (m.inspired) p.renown += 2; break;
     case 'care_sick': {
@@ -550,8 +586,9 @@ function finish(w, p, t, rng, band) {
       break;
     }
     case 'teach': { const o = alive(w, t.target); if (o && dist(o.x, o.y, p.x, p.y) < 3) interact(w, p, o, rng, 'teach'); break; }
-    case 'learn': { const o = alive(w, t.target); if (o) { gainXp(p, jobSkill(o.job), 0.8); m.needs.learning = Math.min(100, m.needs.learning + 25); } break; }
+    case 'learn': { if (t.school) { gainXp(p, 'writing', 1.5); m.needs.learning = Math.min(100, m.needs.learning + 40); break; } const o = alive(w, t.target); if (o) { gainXp(p, jobSkill(o.job), 0.8); m.needs.learning = Math.min(100, m.needs.learning + 25); } break; }
     case 'play': m.needs.fun = Math.min(100, m.needs.fun + 35); near(w, p.x, p.y, 3, (o) => { if (o !== p && o.age >= 3 && o.age < 13) { o.mind.needs.fun = Math.min(100, o.mind.needs.fun + 10); relOf(p, o.id).familiarity = Math.min(100, relOf(p, o.id).familiarity + 1); } }); break;
+    case 'scout': if (band && plantFlag(w, p, band)) { addMoodlet(w, p, 'planted_flag'); m.personal.nature.met = 100; } p.ai.quest = null; t.phase = 'back'; return;
     case 'explore': m.needs.fun = Math.min(100, m.needs.fun + 15); m.personal.nature.met = Math.min(100, m.personal.nature.met + 30); m.personal.alone.met = Math.min(100, m.personal.alone.met + 30); break;
     case 'bathe': p.body.hygiene = 100; break;
     case 'idle': case 'warm': m.needs.comfort = Math.min(100, m.needs.comfort + 10); if (band && band.art) m.needs.beauty = Math.min(100, m.needs.beauty + 10); break;
@@ -562,10 +599,10 @@ function finish(w, p, t, rng, band) {
 
 // The AI step of one person (every THINK_EVERY ticks).
 function think(w, p, rng) {
-  const ai = p.ai, b = p.body, band = bandOf(w, p);
+  const ai = p.ai, b = p.body, own = bandOf(w, p), band = p.host ? placeOf(w, p) : own;
   if (p.age < CONFIG.TODDLER_UNTIL) { // toddlers follow, babies ride
     // toddlers follow their carer close to home (or round the camp) and stay there when the carer goes far
-    if (p.age >= 1) {
+    if (p.age >= 1 && !ai.carriedBy) {
       const c = alive(w, p.adoptedBy) || alive(w, p.motherId), house = homeOf(w, p);
       const home = house ? homeSpot(house) : band ? [band.campX, band.campY] : null;
       const beside = c && (!home || dist(c.x, c.y, home[0], home[1]) < (house ? 6 : CONFIG.CAMP_RADIUS * 3));
@@ -576,18 +613,17 @@ function think(w, p, rng) {
   }
   if (healthOf(p) < CONFIG.DOWNED_HEALTH) {
     ai.path = null; ai.task = null; ai.act = 1; b.asleep = false;
-    if (band && b.hunger < 50 && dist(p.x, p.y, band.campX, band.campY) < CONFIG.CAMP_RADIUS * 3) band.store -= eat(p, Math.min(band.store, tdee(p) * 0.5));
+    const among = band && dist(p.x, p.y, band.campX, band.campY) < Math.max(CONFIG.CAMP_RADIUS * 3, band.reach || 0); // neighbours bring them bread and water
+    if (among && b.hunger < 50) band.store -= eat(p, Math.min(band.store, tdee(p) * 0.5));
     else if (b.hunger < 50 && p.inventory.food > 0) p.inventory.food -= eat(p, Math.min(p.inventory.food, tdee(p) * 0.5));
-    if (b.thirst < 40 && findWaterNear(w, p.x, p.y, 2)) drink(p);
+    if (b.thirst < 40 && ((among && band.water) || findWaterNear(w, p.x, p.y, 2))) drink(p);
     return;
   }
   const threat = threatNear(w, p);
-  if (threat && ai.task?.id !== 'flee') {
-    b.asleep = false;
-    const dx = p.x - threat[0], dy = p.y - threat[1], d = Math.hypot(dx, dy) || 1;
-    const x = Math.round(p.x + dx / d * 10), y = Math.round(p.y + dy / d * 10);
-    if (x > 0 && y > 0 && x < w.size && y < w.size && walkable(w, y * w.size + x)) { ai.task = { id: 'flee', x, y, hours: 0.5, phase: 'go' }; ai.path = null; p.mind.needs.safety = 0; emote(p, 'fear'); addMoodlet(w, p, 'saw_fire'); }
-  }
+  if (threat && ai.task?.id !== 'flee' && !p.soldier?.f && !p.trek) runFrom(w, p, threat[0], threat[1], 10, 'saw_fire'); // soldiers hold their line, and those who flee the war walk on
+  if (b.thirst < 30 && p.inventory.water && !b.asleep) { drink(p); p.inventory.water--; } // from the skin they took along
+  if (b.hunger < 30 && p.inventory.food > 150 && !b.asleep) p.inventory.food -= eat(p, Math.min(p.inventory.food, tdee(p) * CONFIG.MEAL_SHARE)); // ...and a bite from the bag, without putting the work down
+  if (band && !ai.task && (p.inventory.ore || p.inventory.timber) && dist(p.x, p.y, band.campX, band.campY) <= (band.reach || CONFIG.CAMP_RADIUS) + 2) unload(p, band); // whoever comes home with a load puts it down
   const freezing = b.warmth < 30 && b.feel < CONFIG.COMFORT_LOW_C, desperate = b.hunger < 25 || b.thirst < 25 || freezing;
   if (p.mind.breaking && !ai.task && !desperate) {
     const r = rng.range(4, p.mind.breaking.kind === 'extreme' ? 15 : 8), a = rng.range(0, 6.28);
@@ -595,10 +631,14 @@ function think(w, p, rng) {
     if (p.mind.breaking.kind === 'major') near(w, p.x, p.y, 3, (o) => { if (o !== p && rng.chance(0.3)) interact(w, p, o, rng, 'insult'); });
     ai.task = x > 0 && y > 0 && x < w.size && y < w.size && walkable(w, y * w.size + x) ? { id: 'sulk', x, y, hours: 2, phase: 'go' } : null;
   }
-  if (ai.task && ai.task.id !== 'warm' && (desperate && LEISURE.has(ai.task.id) || freezing && !['eat', 'drink', 'flee', 'sleep'].includes(ai.task.id))) { ai.task = null; ai.path = null; } // off to the hearth, whatever the work
+  const drop = () => { // put the work down; what they have dug so far comes along
+    const t = ai.task; if (t.id === 'mine' && t.phase === 'work') { t.hours = Math.max(0, t.hours - (t.until - w.tick) / HOUR); finish(w, p, t, rng, band); }
+    ai.task = null; ai.path = null; b.asleep = false;
+  };
+  if (ai.task && ai.task.id !== 'warm' && (desperate && LEISURE.has(ai.task.id) || freezing && !['eat', 'drink', 'flee', 'sleep', band?.fire ? '' : 'firewood'].includes(ai.task.id))) drop(); // off to the hearth, whatever the work
   // starving or parched with food or water to be had: wake up, put the work down and see to it
-  else if (ai.task && !['eat', 'drink', 'flee'].includes(ai.task.id) && (b.thirst < 25 || b.hunger < 25 && (p.inventory.food > 150 || (band?.store ?? 0) > 150))) { ai.task = null; ai.path = null; b.asleep = false; }
-  if (soldierThink(w, p, rng, band)) return; // war duty: march on the enemy or meet him at home
+  else if (ai.task && !['eat', 'drink', 'flee'].includes(ai.task.id) && (b.thirst < 25 || b.hunger < 25 && (p.inventory.food > 150 || (band?.store ?? 0) > 150))) drop();
+  if (soldierThink(w, p, rng, own) || (!p.soldier && civilianThink(w, p, rng, own))) return; // the war decides what they do: a place in the line, or the road to somewhere safe
   if (!ai.task && ai.pause > w.tick) return;
   if (!ai.task) { b.asleep = false; ai.task = choose(w, p, rng, band); if (!ai.task) { ai.act = ACT.idle; return; } }
   work(w, p, rng, band);
@@ -612,7 +652,7 @@ function stranger(w, band, rng, bus) {
   if (x < 1 || y < 1 || x >= w.size - 1 || y >= w.size - 1 || !walkable(w, y * w.size + x)) return;
   const age = rng.range(18, 28), come = band.settled ? spawnCouple(w, rng, x, y, { band, ageM: age + rng.range(0, 5), ageF: age }) : [createPerson(w, rng, { birth: w.tick - ticksAtAge(rng.range(16, 30)), cultureId: band.cultureId, x, y })];
   for (const p of come) {
-    if (!band.settled) joinBand(w, p, band);
+    if (!band.settled) { joinBand(w, p, band); outfit(w, rng, p); }
     addLog(w, p, 'stranger_joined', { band: band.name });
   }
   if (bus && come.length) bus.emit('strangerJoined', { id: come[0].id, band: band.id, x, y });
@@ -655,6 +695,7 @@ export function peopleSystems() {
         socialDay(w, p, w.rng, bus);
       }
       if (w.tick % TICKS_PER_DAY) return;
+      veinsDay(w);
       for (const band of w.state.bands.slice()) {
         bandDay(w, band, w.rng, bus);
         const members = band.members.map((id) => alive(w, id)).filter(Boolean);

@@ -6,6 +6,7 @@
 // windows and yard clutter, baked once per look and drawn with the footprint's bottom edge on the
 // ground. Coordinates: x to the right from the footprint's left edge, y up from the ground.
 import { BUILDINGS } from './town.js';
+import { lateBuildings } from './building_late.js';
 
 // ---------- colours: five tones per material, deep to light ----------
 const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -451,13 +452,19 @@ export const variantOf = (b) => ((b.id || 0) * 2654435761 >>> 0) % 4;
 const cache = new Map();
 // The sprite of a building: { cv: canvas, dx, dy: where the footprint's bottom left corner is in it,
 // vent: where smoke leaves }.
+// a parked car, for the later ages
+const CARS = ['#d8443a', '#ecebe4', '#3a7ad8', '#e0b030'].map((c) => rgb(c));
+const LATE = lateBuildings({ M, PLASTER, PANE, LIT, HOLE, five, rgb, dyed, wall, gable, slope, spire, flat, win, door, chimney, crate, barrel, bush, flag, awning, lamp, disc,
+  drawThing: (g, _, x, y, v) => { const c = CARS[v % 4]; g.rect(x, y + 1, 9, 2, c); g.rect(x + 2, y + 3, 5, 2, (i) => (i === 2 ? c : PANE[1])); g.set(x + 1, y, INK); g.set(x + 2, y, INK); g.set(x + 6, y, INK); g.set(x + 7, y, INK); } });
 export function buildingSprite(type, era, color, variant = 0, frame = 0, salt = 0) {
   const key = `${type}|${era}|${color}|${variant}|${frame}|${salt & 15}`;
   let sp = cache.get(key);
   if (sp) return sp;
   const d = BUILDINGS[type], g = new Art(d.w * 8, 112, (salt & 15) + variant * 16 + type.length * 7);
   g.flag = flagRamp(color);
-  DRAW[type](g, { era, R: roofRamp(color), v: variant, f: frame });
+  let draw = DRAW[type];
+  for (let e = 6; e <= era; e++) draw = LATE[type]?.[e] || draw; // the later ages build many things their own way
+  draw(g, { era, R: roofRamp(color), v: variant, f: frame });
   sp = finish(g, type);
   cache.set(key, sp);
   if (cache.size > 1500) cache.delete(cache.keys().next().value); // ponytail: FIFO cap, an LRU if colours churn

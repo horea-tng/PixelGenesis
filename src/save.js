@@ -6,6 +6,8 @@
 import { CONFIG } from './config.js';
 import { TILE_FIELDS, createWorld } from './world.js';
 import { BIOMES } from './data.js';
+import { Rng } from './rng.js';
+import { depositAt } from './worldgen.js';
 
 const MAGIC = [0x50, 0x47, 0x57, 0x44]; // "PGWD"
 
@@ -21,6 +23,18 @@ const MIGRATIONS = {
     for (const f of ['flood', 'lava', 'dryDays']) arrays[f] = new Uint8Array(n);
     header.fields.push('soilWater', 'treeAge', 'flood', 'lava', 'dryDays');
     header.version = 2;
+    return header;
+  },
+  // 2 -> 3: a deposit used to last for ever; now it is as big as a few days' work, stands free of trees,
+  // and boulders and outcrops lie about where nothing has been built.
+  2(header, arrays) {
+    const { size } = header, w = { size, tiles: arrays, volcanoes: header.volcanoes || [] }, salt = new Rng(`${header.seed}:rocks`).u32() & 0x7fffffff, span = CONFIG.ORE_AMOUNT_MAX - CONFIG.ORE_AMOUNT_MIN;
+    for (let i = 0; i < size * size; i++) {
+      if (!arrays.resource[i] && arrays.building?.[i] !== undefined && arrays.building[i] === -1 && !arrays.road[i]) arrays.resource[i] = depositAt(w, i % size, (i / size) | 0, salt);
+      if (!arrays.resource[i]) { arrays.resourceAmount[i] = 0; continue; }
+      arrays.resourceAmount[i] = CONFIG.ORE_AMOUNT_MIN + (i * 2654435761 >>> 0) % (span + 1); arrays.treeAge[i] = 0;
+    }
+    header.version = 3;
     return header;
   },
 };
