@@ -246,6 +246,7 @@ class Game {
       if (id === 'skip_day') this.sim.run(TICKS_PER_HOUR); // into the morning
     } else if (id === 'phylogeny') {
       this.ui.openPhylogeny(); return;
+    } else if (id === 'trade_routes') { this.setMode(this.renderer.shown === 'trade' ? 'normal' : 'trade'); this.ui.buildTools();
     } else if (id === 'countries') {
       this.ui.showCountries(); return;
     } else if (age) startAge(w, age, this.bus);

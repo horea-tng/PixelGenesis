@@ -14,22 +14,25 @@ import { BUILDINGS, ERAS, STAGES, buildingsOf, eraOf, stageOf } from './town.js'
 import { nextAge } from './ages.js';
 import { landCap } from './land.js';
 import { townById } from './town.js';
-import { fronts, lineOf, men } from './front.js';
+import { fronts, men, levyOf } from './front.js';
+import { lineOf } from './line.js';
 import { isAway } from './refuge.js';
 import { jobTitle } from './skills.js';
 import { GOODS, target } from './materials.js';
-import { kingdomById, townsIn } from './kingdoms.js';
+import { kingdomById, townsIn, able } from './kingdoms.js';
 import { POLICIES, opinion, warsOf, warOf, allianceOf, allied, rulerOf, peopleOf, powerOf, truceDays, inTouch, setPolicy, nudge, moveCapital } from './diplomacy.js';
 import { act, breakPact, expandNow } from './country_tools.js';
+import { tradeTab, coins } from './inspector_trade.js';
+import { wealthOf } from './trade.js';
 
-const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k !== null && k !== undefined && k !== false)); return e; };
-const dl = (rows) => el('dl', {}, ...rows.filter(Boolean).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, typeof v === 'object' ? v : String(v))]));
-const btn = (text, fn, o = {}) => { const b = el('button', { textContent: text, className: `small ${o.cls || ''}`, title: o.title || '' }); b.disabled = !!o.off; b.addEventListener('click', fn); return b; };
-const meter = (f, ok) => el('span', { className: `need ${ok ? 'ok' : ''}` }, el('i', { style: `width:${Math.round(Math.min(1, f) * 100)}%` }), el('b', { textContent: `${Math.round(Math.min(1, f) * 100)}%` }));
+export const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k !== null && k !== undefined && k !== false)); return e; };
+export const dl = (rows) => el('dl', {}, ...rows.filter(Boolean).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, typeof v === 'object' ? v : String(v))]));
+export const btn = (text, fn, o = {}) => { const b = el('button', { textContent: text, className: `small ${o.cls || ''}`, title: o.title || '' }); b.disabled = !!o.off; b.addEventListener('click', fn); return b; };
+export const meter = (f, ok) => el('span', { className: `need ${ok ? 'ok' : ''}` }, el('i', { style: `width:${Math.round(Math.min(1, f) * 100)}%` }), el('b', { textContent: `${Math.round(Math.min(1, f) * 100)}%` }));
 const dot = (color) => el('span', { className: 'kdot', style: `background:${color}` });
-const TABS = ['town', 'country', 'diplomacy', 'tile'];
+const TABS = ['town', 'trade', 'country', 'diplomacy', 'tile'];
 
-function links(ui) {
+export function links(ui) {
   const w = ui.game.world, a = (text, fn, cls = 'plink') => { const e = el('a', { href: '#', textContent: text, className: cls }); e.addEventListener('click', (ev) => { ev.preventDefault(); fn(); }); return e; };
   return {
     person: (p) => (p ? a(fullName(p), () => ui.selectPerson(p.id, true)) : t('country.noRuler')),
@@ -42,9 +45,9 @@ export function renderTown(ui, body, id) {
   const w = ui.game.world, b = w.state.bands.find((o) => o.id === id), k = b && kingdomById(w, b.kingdom);
   if (!b || !k || !b.settled || !b.members.length) { ui.townId = null; return false; }
   const tab = TABS.includes(ui.townTab) && (ui.townTab !== 'tile' || ui.inspected) ? ui.townTab : 'country', L = links(ui), redraw = () => ui.renderInspector();
-  const head = el('h4', { className: 'khead' }, dot(k.color), tab === 'town' || tab === 'tile' ? b.name : k.name), sub = el('p', { className: 'sub', textContent: `${t(`stage.${STAGES[stageOf(w, b)]}`)} · ${t('town.era', { era: t(`era.${ERAS[eraOf(b)]}`) })}` });
+  const head = el('h4', { className: 'khead' }, dot(k.color), tab === 'town' || tab === 'trade' || tab === 'tile' ? b.name : k.name), sub = el('p', { className: 'sub', textContent: `${t(`stage.${STAGES[stageOf(w, b)]}`)} · ${t('town.era', { era: t(`era.${ERAS[eraOf(b)]}`) })}` });
   const tabs = el('div', { className: 'ptabs' }, ...TABS.filter((x) => x !== 'tile' || ui.inspected).map((x) => btn(t(`ctab.${x}`), () => { ui.townTab = x; redraw(); }, { cls: x === tab ? 'active' : '' })));
-  const content = tab === 'town' ? townTab(ui, w, b, k, L) : tab === 'country' ? countryTab(ui, w, b, k, L, redraw) : tab === 'diplomacy' ? diplomacyTab(ui, w, k, L, redraw) : ui.tileInfo(...ui.inspected);
+  const content = tab === 'town' ? townTab(ui, w, b, k, L) : tab === 'trade' ? tradeTab(ui, w, b, k) : tab === 'country' ? countryTab(ui, w, b, k, L, redraw) : tab === 'diplomacy' ? diplomacyTab(ui, w, k, L, redraw) : ui.tileInfo(...ui.inspected);
   const y = body.scrollTop; body.replaceChildren(head, sub, tabs, ...content.filter(Boolean)); body.scrollTop = y;
   return true;
 }
@@ -73,17 +76,22 @@ function townTab(ui, w, b, k, L) {
     el('h5', { textContent: t('ctown.building') }),
     goal && dl([[t(goal.redo ? 'ctown.goalRedo' : 'ctown.goal', { what: t(`building.${goal.type}`) }), el('span', {}, meter(part, part >= 1), ` ${GOODS.map((g, i) => goal.cost[i] && `${good(g)} ${Math.floor(Math.min(goal.cost[i], b[g] || 0))}/${goal.cost[i]}`).filter(Boolean).join(', ')}`)]]),
     Object.keys(sites).length ? el('div', {}, ...Object.entries(sites).map(([q, c]) => el('span', { className: 'chip', textContent: `${t(`building.${q}`)}${c > 1 ? ` ${c}` : ''}` }))) : !goal && el('p', { className: 'sub', textContent: t('ctown.idle') }),
-    b.got && dl([[t('ctown.got'), sum(b.got)], b.used && [t('ctown.used'), sum(b.used)]]),
+    b.got && dl([[t('ctown.got'), sum(b.got)], b.bought && [t('trade.bought'), sum(b.bought)], b.sold && [t('trade.sold'), sum(b.sold)], b.used && [t('ctown.used'), sum(b.used)]]),
     el('h5', { textContent: t('ctown.jobs') }), el('div', {}, ...Object.entries(jobs).sort((x, y) => y[1] - x[1]).map(([j, c]) => el('span', { className: 'chip', textContent: `${name('job', jobTitle(j, eraOf(b)))} ${c}` }))),
     el('h5', { textContent: t('ctown.armory') }), shelf.length ? el('div', { className: 'shelf' }, ...shelf.map(({ it, n: c }) => el('span', { className: 'shelfitem', title: itemName(it) }, el('img', { src: itemURL(it.type, it.mat, k.color, 2), className: 'pxi', alt: '' }), c > 1 ? el('b', { textContent: c }) : ''))) : el('p', { className: 'sub', textContent: t('ctown.empty') }),
     el('div', { className: 'acts' }, btn(t('act.go'), () => g.camera.centerOn(b.campX, b.campY)), k.capital !== b.id && btn(t('act.capital'), () => { moveCapital(w, b); ui.toast(t('toast.capital', { a: b.name })); ui.renderInspector(); })),
   ];
 }
+// How many of its men who can fight are soldiers now, or would be: every country calls up a share of them (front.js).
+function army(w, k) {
+  const folk = townsIn(w, k).flatMap((b) => b.members.map((id) => w.byId.get(id))).filter((p) => p?.alive), m = folk.filter((p) => p.soldier || able(w, p)).length;
+  return warsOf(w, k.id).length ? t('country.armyWar', { n: folk.filter((p) => p.soldier).length, m }) : t('country.armyPeace', { m, p: Math.round(levyOf(k) * 100) });
+}
 function countryTab(ui, w, b, k, L, redraw) {
   const g = ui.game, towns = townsIn(w, k).sort((x, y) => (y.id === k.capital) - (x.id === k.capital) || y.members.length - x.members.length), a = nextAge(w, k);
   let tiles = 0; if (w.terr) for (const o of w.terr.owner) if (o === k.id) tiles++;
   return [
-    dl([[t('country.ruler'), L.person(rulerOf(w, k))], [t('country.people'), peopleOf(w, k)], [t('country.power'), powerOf(w, k)], [t('country.land'), t('country.tiles', { n: tiles })], [t('country.era'), t(`era.${ERAS[k.era || 0]}`)],
+    dl([[t('country.ruler'), L.person(rulerOf(w, k))], [t('country.people'), peopleOf(w, k)], [t('country.army'), army(w, k)], [t('country.power'), powerOf(w, k)], [t('trade.country'), coins(wealthOf(w, k))], [t('country.land'), t('country.tiles', { n: tiles })], [t('country.era'), t(`era.${ERAS[k.era || 0]}`)],
       [t('country.towns'), el('span', {}, ...towns.flatMap((o, i) => [i ? ', ' : '', L.town(o), o.id === k.capital ? ` (${t('country.capital')})` : ''])) ]]),
     el('h5', { textContent: a ? t('country.next', { era: t(`era.${ERAS[a.to]}`) }) : t('country.last') }),
     a && dl([
@@ -101,8 +109,8 @@ const frontText = (w, f) => (f ? t(`front.${f.state === 'home' ? 'regroup' : f.s
 function frontRows(ui, w, x) {
   return fronts(w).filter((f) => f.war === x.id && f.state !== 'home').map((f) => {
     const side = (s, K) => {
-      const l = men(w, f, s), guns = l.filter((p) => p.soldier.gun).length, plan = s === 'a' ? f.plan && t(`plan.${f.plan}`) : f.guard && t(`guard.${f.guard}`);
-      return el('small', { className: 'side' }, dot(K.color), [t('front.side', { n: l.length, lost: f[`l${s}`], m: Math.max(0, Math.round(f[`m${s}`])) }), guns && t('front.guns', { n: guns }), plan && t('front.wants', { plan })].filter(Boolean).join(' · '));
+      const l = men(w, f, s), guns = l.filter((p) => p.soldier.gun).length, riders = l.filter((p) => p.soldier.m).length, cars = l.some((p) => p.soldier.m === 'chariot'), air = (f.air?.[s] || []).reduce((n, m) => n + m.n, 0), plan = s === 'a' ? f.plan && t(`plan.${f.plan}`) : f.guard && t(`guard.${f.guard}`);
+      return el('small', { className: 'side' }, dot(K.color), [t('front.side', { n: l.length, lost: f[`l${s}`], m: Math.max(0, Math.round(f[`m${s}`])) }), riders && t(cars ? 'front.chariots' : 'front.riders', { n: riders }), guns && t('front.guns', { n: guns }), air && t('front.air', { n: air }), plan && t('front.wants', { plan })].filter(Boolean).join(' · '));
     };
     return el('div', { className: 'front' }, el('div', { textContent: frontText(w, f) }), side('a', kingdomById(w, f.a)), side('d', kingdomById(w, f.d)), btn(t('act.go'), () => { const q = lineOf(w, f, f.state === 'muster' ? 'a' : 'd'); ui.game.camera.centerOn(q.x, q.y); }));
   });
@@ -130,7 +138,7 @@ function diplomacyTab(ui, w, k, L, redraw) {
 export function renderCountries(ui, body) {
   const w = ui.game.world, L = links(ui), list = (w.state.kingdoms || []).filter((k) => k.alive).map((k) => [peopleOf(w, k), k]).sort((a, b) => b[0] - a[0]);
   body.replaceChildren(el('h4', { textContent: t('countries.title') }), ...(list.length ? list.map(([n, k]) => el('div', { className: 'relation' },
-    el('div', { className: 'rtop' }, L.country(k), el('span', { className: 'opinion', textContent: n }), el('small', { textContent: t(`era.${ERAS[k.era || 0]}`) })),
+    el('div', { className: 'rtop' }, L.country(k), el('span', { className: 'opinion', textContent: n }), coins(wealthOf(w, k)), el('small', { textContent: t(`era.${ERAS[k.era || 0]}`) })),
     el('div', { className: 'whys' }, ...warsOf(w, k.id).map((x) => el('span', { className: 'chip st-bad', textContent: `${t('act.war')}: ${kingdomById(w, x.a === k.id ? x.b : x.a)?.name}` })), allianceOf(w, k.id) && el('span', { className: 'chip st-good', textContent: t('country.pact', { name: allianceOf(w, k.id).name }) }), el('span', { className: 'chip', textContent: `${t('country.towns')} ${townsIn(w, k).length}` }), el('span', { className: 'chip', textContent: t(`policy.${k.policy || 'balanced'}`) })))) : [el('p', { textContent: t('countries.none') })]));
   return true;
 }

@@ -88,7 +88,7 @@ export const MINERALS = [
   { id: 'iron', color: '#7a4b3a', where: 'hills and mountains', want: [0, 0.6, 1.3, 1.2, 1.3, 1.3, 1.5, 1.5, 1.3], ore: true },
   { id: 'coal', color: '#1d1d1d', where: 'hills, often under old forests', want: [0, 0, 0.3, 0.3, 0.6, 0.7, 1.4, 1.2, 0.9], ore: true },
   { id: 'silver', color: '#dfe6ec', where: 'high mountains', want: [0, 0.25, 0.25, 0.3, 0.35, 0.35, 0.3, 0.2, 0.2], ore: true },
-  { id: 'gold', color: '#f2c230', where: 'high mountains and badlands', want: [0.05, 0.25, 0.3, 0.35, 0.4, 0.4, 0.3, 0.25, 0.25], ore: true },
+  { id: 'gold', color: '#f2c230', where: 'high mountains and badlands', want: [0.3, 0.7, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9], ore: true },
   { id: 'gems', color: '#3fd0c9', where: 'high mountains and crystal fields', want: [0, 0.15, 0.2, 0.2, 0.25, 0.25, 0.2, 0.15, 0.15], ore: true },
   { id: 'mythril', color: '#9ad8ff', where: 'rare, the highest peaks', want: [0, 0, 0.6, 0.6, 0.7, 0.6, 0.3, 0.2, 0.2], ore: true },
   { id: 'adamantine', color: '#7b2fbf', where: 'very rare, the highest peaks near volcanoes', want: [0, 0, 0.6, 0.6, 0.7, 0.6, 0.3, 0.2, 0.2], ore: true },
@@ -129,7 +129,7 @@ export const TERRAIN_TOOLS = [
 
 // Info tab: inspect tool and map modes (section 21; the modes for later systems arrive with them).
 export const INFO_TOOLS = [{ id: 'inspect', icon: '🔍', brush: false }, { id: 'phylogeny', kind: 'action' }];
-export const MAP_MODES = ['normal', 'height', 'temperature', 'moisture', 'fertility'];
+export const MAP_MODES = ['normal', 'trade', 'height', 'temperature', 'moisture', 'fertility'];
 
 // ---------- Phase 2: living nature ----------
 

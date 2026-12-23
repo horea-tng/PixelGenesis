@@ -5,6 +5,8 @@ import { BIOMES, PLANTS, MINERALS, MAP_MODES, MAP_TYPES, SPECIES } from './data.
 import { renderAnimal, renderPhylogeny } from './inspector_animal.js';
 import { renderPerson } from './inspector_person.js';
 import { renderTown, renderCountries } from './inspector_country.js';
+import { renderShip } from './inspector_trade.js';
+import { shipAt } from './ship_art.js';
 import { townAt } from './country_tools.js';
 import { TABS } from './tabs.js';
 import { animalSprite } from './sprite_art.js';
@@ -161,8 +163,8 @@ export class UI {
     if (tool.biome !== undefined) { const b = BIOMES[tool.biome], label = name('biome', b.id); return { label, desc: t(b.water ? 'tool.biomeSea.desc' : 'tool.biome.desc', { biome: label.toLowerCase() }), icon: () => biomeIcon(tool.biome) }; }
     if (tool.mineral !== undefined) { const label = name('mineral', MINERALS[tool.mineral].id); return { label, desc: t('tool.mineral.desc', { mineral: label.toLowerCase() }), icon: () => mineralIcon(tool.mineral) }; }
     if (tool.age) return { label: t(id.replace('_', '.')), desc: t(`${id.replace('_', '.')}.desc`), icon: (k) => iconImg(id, k), on: w?.state.age?.id === tool.age };
-    const on = id === 'age_lock' ? !!w?.state.ageLocked : id === 'law_disasters' ? !!w?.state.laws.naturalDisasters : undefined;
-    return { label: t(`tool.${id}`), desc: t(`tool.${id}.desc`), icon: (k) => iconImg(on === false ? `${id}_off` : id, k), on };
+    const on = id === 'age_lock' ? !!w?.state.ageLocked : id === 'law_disasters' ? !!w?.state.laws.naturalDisasters : id === 'trade_routes' ? this.game.renderer.shown === 'trade' : undefined;
+    return { label: t(`tool.${id}`), desc: t(`tool.${id}.desc`), icon: (k) => (on === false && iconImg(`${id}_off`, k)) || iconImg(id, k), on };
   }
   buildTools() {
     const g = this.game, tab = TABS.find((x) => x.id === this.tab), box = $('tools'), kept = this.builtTab === this.tab ? box.scrollLeft : 0;
@@ -189,7 +191,7 @@ export class UI {
     $('brushRow').classList.toggle('hidden', !(tool && (tool.brush || tool.kind === 'brush')));
     $('modeRow').classList.toggle('hidden', this.tab !== 'other');
     $('modes').replaceChildren(...MAP_MODES.map((m) => {
-      const b = el('button', { textContent: t(`mode.${m}`), className: this.game.renderer.mode === m ? 'active small' : 'small' });
+      const b = el('button', { textContent: t(`mode.${m}`), className: this.game.renderer.shown === m ? 'active small' : 'small' });
       b.addEventListener('click', () => { this.game.setMode(m); this.buildTools(); });
       return b;
     }));
@@ -268,7 +270,7 @@ export class UI {
     $('effective').textContent = want && g.effectiveSpeed < want * CONFIG.SLOW_WARNING_SHARE ? t('top.effective', { n: g.effectiveSpeed.toFixed(g.effectiveSpeed < 10 ? 1 : 0) }) : '';
     const n = g.world.people ? g.world.people.length : 0;
     if ($('pop').dataset.n !== String(n)) { $('pop').dataset.n = n; $('pop').title = t('top.pop', { n }); $('pop').textContent = n.toLocaleString(getLanguage()); }
-    if ((this.personId || this.animalId || this.townId || this.countryList) && now - (this.lastPerson || 0) > 1000 && !$('inspector').matches(':active')) { this.lastPerson = now; this.renderInspector(); } // not while a button in it is held down
+    if ((this.personId || this.animalId || this.shipId || this.townId || this.countryList) && now - (this.lastPerson || 0) > 1000 && !$('inspector').matches(':active')) { this.lastPerson = now; this.renderInspector(); } // not while a button in it is held down
     const w = g.world;
     $('statBeasts').textContent = (w.animals ? w.animals.filter((a) => a.alive !== false).length : 0).toLocaleString(getLanguage());
     if (!this.lastDeaths || now - this.lastDeaths > 2000) { // counting the dead walks the registry: every 2 s is plenty
@@ -314,16 +316,26 @@ export class UI {
     if (best) return this.selectPerson(best.id);
     for (const a of w?.animals || []) { const d = Math.hypot(a.x - fx, a.y - 0.3 - fy); if (a.alive && a.st !== 'hide' && d < bestD) { bestD = d; best = a; } }
     if (best) return this.selectAnimal(best.id);
+    const ship = w && shipAt(w, fx, fy); if (ship) return this.selectShip(ship.id);
+    this.shipId = null; this.game.renderer.selectedShip = null;
     this.personId = null; this.game.renderer.selectedId = null; this.animalId = null; this.game.renderer.selectedAnimalId = null; this.countryList = false;
     this.inspected = [x, y]; this.townId = (w && townAt(w, x, y)?.id) || null; // a click on a country's land opens its window, the ground is a tab of it
     this.renderInspector();
   }
+  // A ship or a cart (inspector_trade.js).
+  selectShip(id, center = false) {
+    this.clearInspector(); this.shipId = id; this.game.renderer.selectedShip = id;
+    const s = center && this.game.world.state.ships.find((q) => q.id === id); if (s) this.game.camera.centerOn(s.x, s.y);
+    this.renderInspector();
+  }
   selectAnimal(id) {
+    this.shipId = null; this.game.renderer.selectedShip = null;
     this.townId = null; this.countryList = false; this.personId = null; this.game.renderer.selectedId = null;
     this.animalId = id; this.game.renderer.selectedAnimalId = id;
     this.renderInspector();
   }
   selectPerson(id, center = false) {
+    this.shipId = null; this.game.renderer.selectedShip = null;
     this.townId = null; this.countryList = false; this.animalId = null; this.game.renderer.selectedAnimalId = null;
     this.personId = id; this.game.renderer.selectedId = id;
     const p = this.game.world.byId.get(id);
@@ -332,6 +344,7 @@ export class UI {
   }
   // The window of a town and its country (inspector_country.js), or the list of all countries.
   selectTown(id, tab) {
+    this.shipId = null; this.game.renderer.selectedShip = null;
     this.personId = null; this.animalId = null; this.game.renderer.selectedId = null; this.game.renderer.selectedAnimalId = null;
     this.countryList = false; this.townId = id; if (tab) this.townTab = tab; if (tab !== 'tile') this.inspected = null;
     this.renderInspector();
@@ -340,16 +353,17 @@ export class UI {
     const on = !this.countryList; this.clearInspector(); this.countryList = on; this.renderInspector();
   }
   clearInspector() {
-    this.personId = null; this.animalId = null; this.inspected = null; this.townId = null; this.countryList = false;
+    this.personId = null; this.animalId = null; this.inspected = null; this.townId = null; this.countryList = false; this.shipId = null; this.game.renderer.selectedShip = null;
     this.game.renderer.selectedId = null; this.game.renderer.selectedAnimalId = null;
     this.renderInspector();
   }
   renderInspector() {
     const g = this.game, body = $('inspectorBody');
     // WorldBox: the window shows only while something is inspected
-    $('inspector').classList.toggle('hidden', !g.world || !(this.personId || this.animalId || this.inspected || this.townId || this.countryList));
+    $('inspector').classList.toggle('hidden', !g.world || !(this.personId || this.animalId || this.shipId || this.inspected || this.townId || this.countryList));
     if (g.world && this.personId && renderPerson(this, body, this.personId)) return;
     if (g.world && this.animalId && renderAnimal(this, body, this.animalId)) return;
+    if (g.world && this.shipId && renderShip(this, body, this.shipId)) return;
     if (g.world && this.countryList) return void renderCountries(this, body);
     if (g.world && this.townId && renderTown(this, body, this.townId)) return;
     if (!g.world || !this.inspected) { body.replaceChildren(el('p', { textContent: t('inspector.empty') })); return; }

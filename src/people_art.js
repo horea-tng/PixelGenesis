@@ -135,13 +135,29 @@ Object.assign(THING, {
   musket: [['..n', '..n', '.n.', '.n.', '.w.', 'w..', 'w..'], 2, 11], musket_hit: [['..nnnnnn', 'www.....'], 0, 7],
   pistol: [['nnn', 'w..'], 2, 5], pistol_hit: [['nnn', 'w..'], 4, 7],
   rifle: [['..n', '..n', '.in', '.n.', '.nw', 'w..', 'w..'], 2, 11], rifle_hit: [['...i....', '..nnnnnn', 'www.....'], 0, 8],
-  machine_gun: [['nnnnnn', 'wwnyn.'], 0, 6], machine_gun_hit: [['..nnnnnn', 'wwnyn...'], 0, 7],
+  assault_rifle: [['.n.', '.n.', '.nn', 'xn.', '.nx', 'nn.', 'n..'], 2, 11], assault_rifle_hit: [['...n....', 'nnnnnnnn', '.n.x....'], 0, 8],
+  machine_gun: [['nnnnnn', 'wwnyn.'], 0, 6], machine_gun_hit: [['..nnnnnn', 'wwnyn...'], 0, 7], mg_nest: [['.....nnnnnnC', '..nnnnnnn...', '..n.nyn.....', '....n.n.....', '...n...n....'], 1, 5],
+  musket_b: [['..l', '..l', '..n', '..n', '.n.', '.n.', '.w.', 'w..', 'w..'], 2, 13], musket_stab: [['..nnnnnnnll', 'wwww.......'], 0, 7], rifle_b: [['..l', '..l', '..n', '..n', '.in', '.n.', '.nw', 'w..', 'w..'], 2, 13], rifle_stab: [['..nnnnnnnll', 'wwww.......'], 0, 7],
   shield: [['mlmm', 'mqqm', 'mqqd', 'mqqd', '.md.'], -6, 7], anvil: [['.oo...', 'nnnnnn', '.kkk..', '.kkkk.'], 3, 4], toy: [['m...', 'mmmm', 'm..m'], 2, 3],
 });
 // Engines of war (section 19), beside the man who serves them; _fired: just after the shot. Their muzzles, from the
 // feet of the gunner: x forward, y up.
-export const MUZZLE = { bombard: [14, 6], field_gun: [18, 8], howitzer: [17, 11], tank: [13, 8], rockets: [9, 13] };
+export const MUZZLE = { bombard: [14, 6], field_gun: [18, 8], howitzer: [17, 11], landship: [11, 8], tank: [13, 8], rockets: [9, 13] };
+// Horses under a rider and before a chariot, standing and in two moments of the gallop; m, d and l take the colour of
+// the coat, q that of the country.
+const COATS = { bay: ['#7d4b29', '#4d2c17', '#9c6538'], black: ['#3a322e', '#1f1a18', '#5a4f48'], chestnut: ['#a05a2c', '#6e3a1a', '#c47c44'], grey: ['#b4b0a6', '#7f7b73', '#d6d2c8'], dun: ['#b08a52', '#6b4a28', '#ceaa70'] };
+export const COAT = Object.keys(COATS);
+const HORSE = ['.............d...', '............ddm..', '...........dmmmm.', '..........dmmmxmm', '.........dmmm..mm', 'dd.qqqqmmmmmm....', 'dmmqqqqmmmmmm....', 'd.mqqqqmmmmm.....'], CART = ['........................d...', '.......................ddm..', '......................dmmmm.', '.....................dmmmxmm', '.WW.................dmmm..mm', '.WqqqW.....dd.mmmmmmmmmm....', '.WqqqW.....dmmmmmmmmmmmm....', '.WqqqWwwwwwwwwmmmmmmmmm.....'];
 Object.assign(THING, {
+  horse: [[...HORSE, 'd..mmmmmmmm......', '...md....dm......', '...md....dm......', '...x.x...x.x.....'], -5, 12],
+  horse_a: [[...HORSE, 'd.mmmmmmmmmmm....', '.dmm......dmm....', 'dm..........dm...', 'x............x...'], -5, 12],
+  horse_b: [[...HORSE, 'd..mmmmmmmm......', '...dmm..mmd......', '....md..dm.......', '.....x..x........'], -5, 13],
+  chariot: [[...CART, '.WWWWW.....d..mmmmmmmm......', '..kwwk........md....dm......', '.kw.kwk.......md....dm......', '..kwwk........x.x...x.x.....'], -4, 12],
+  chariot_a: [[...CART, '.WWWWW.......mmmmmmmmmmm....', '..kkkk......dmm......dmm....', '.kwkkwk....dm..........dm...', '..kkkk.....x............x...'], -4, 12],
+  chariot_b: [[...CART, '.WWWWW.....d..mmmmmmmm......', '..kwwk........dmm..mmd......', '.kwkkwk........md..dm.......', '..kwwk..........x..x........'], -4, 12],
+  ram: [['....WWWWWWWWWWW.......', '..WWwWWwWWwWWwWWWW....', '.WwWWwWWwWWwWWwWWwW...', '.kkkkkkkkkkkkkkkkkk...', '..k...............k...', '..kwYwwwwYwwwwwYwwwnII', '..kwwwwwwwwwwwwwwwwnnI', '..k...............k...', '.kkkkkkkkkkkkkkkkkk...', '..kwk..........kwk....', '..wkw..........wkw....', '..kwk..........kwk....'], -9, 12],
+  ram_fired: [['....WWWWWWWWWWW..........', '..WWwWWwWWwWWwWWWW.......', '.WwWWwWWwWWwWWwWWwW......', '.kkkkkkkkkkkkkkkkkk......', '..k...............k......', '..k..wYwwwwYwwwwwYwwwwnII', '..k..wwwwwwwwwwwwwwwwwnnI', '..k...............k......', '.kkkkkkkkkkkkkkkkkk......', '..kwk..........kwk.......', '..wkw..........wkw.......', '..kwk..........kwk.......'], -9, 12],
+  landship: [['........uuuuu.......', '.......uUUUUuccccccC', '.......uUqqUuccccccc', '..uuuuuuuuuuuuuuuu..', '.uUUUUUUUUUUUUUUUUu.', 'uUUxxxUUUUUUUUxxxUUu', 'uUUUUUUUUUUUUUUUUUUu', 'xxxxxxxxxxxxxxxxxxxx', 'xCcxCcxCcxCcxCcxCcxx', '.xcCxcCxcCxcCxcCxxx.', '..xxxxxxxxxxxxxxxx..'], -9, 11],
   ballista: [['.......ww.....', '........ww....', '..........w...', 'kwWWWWWWWWiiiI', '..........w...', '........ww....', '.......ww.....', '.....kwk......', '....w.k.w.....', '...w..k..w....'], 1, 10],
   ballista_fired: [['.........ww...', '..........ww..', '..........sw..', 'kwWWWWWWWWs...', '..........sw..', '..........ww..', '.........ww...', '.....kwk......', '....w.k.w.....', '...w..k..w....'], 1, 10],
   catapult: [['..........WW....', '.........WkkW...', '.........W..W...', '........Wk..kW..', '.zz.....W....W..', '.zZWWWWWWWs..W..', '..zkwwwwwwwwwww.', '.wwwwwwwwwwwwwwW', '.kkkkkkkkkkkkkk.', '..kwk......kwk..', '..wkw......wkw..', '..kwk......kwk..'], 1, 12],
@@ -160,7 +176,7 @@ function thing(name, mat, color) {
   let t = small.get(key);
   if (t) return t;
   const [rows, dx, dy] = THING[name], w = Math.max(...rows.map((r) => r.length)), h = rows.length, cv = Object.assign(document.createElement('canvas'), { width: w + 2, height: (h + 2) * 2 }), g = cv.getContext('2d');
-  const c3 = mat ? MATERIALS[mat]?.c || oreColors(mat.slice(4)) : [COL.i, COL.I, '#ffffff'], P = { ...COL, m: c3[0], d: c3[1], l: c3[2], q: color || '#b8a888', ...(mat && { i: c3[0], I: c3[1] }) };
+  const c3 = mat ? MATERIALS[mat]?.c || COATS[mat] || oreColors(mat.slice(4)) : [COL.i, COL.I, '#ffffff'], P = { ...COL, m: c3[0], d: c3[1], l: c3[2], q: color || '#b8a888', ...(mat && { i: c3[0], I: c3[1] }) };
   const on = (x, y) => y >= 0 && y < h && x >= 0 && x < rows[y].length && rows[y][x] !== '.' && (rows[y][x] !== 'q' || color);
   for (let flip = 0; flip < 2; flip++) for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++) {
     const c = on(x, y) ? P[rows[y][x]] : on(x + 1, y) || on(x - 1, y) || on(x, y + 1) || on(x, y - 1) ? 'rgba(30,20,14,0.75)' : null;
@@ -174,11 +190,19 @@ export function drawThing(ctx, name, left, sx, sy, px, lift = 0, mat = null, col
   ctx.drawImage(t.cv, 0, left ? t.h : 0, t.w, t.h, Math.round(sx + x * px), Math.round(sy - (t.dy + 1 + lift) * px), Math.round(t.w * px), Math.round(t.h * px));
 }
 
-// What someone holds: their own weapon, raised or in the middle of a blow while they fight, and their shield.
-export function drawArms(ctx, gear, color, left, sx, sy, px, blow, lift) {
-  const { weapon: a, shield: s } = gear;
-  if (s) drawThing(ctx, 'shield', left, sx, sy, px, lift, s.mat, color);
-  if (a) drawThing(ctx, blow === 2 ? `${a.type}_hit` : a.type, left, sx, sy, px, lift + (blow === 1 ? 3 : 0), a.mat, a.type === 'spear' ? color : null);
+// What someone holds: their own weapon, raised or in the middle of a blow while they fight, and their shield. way: b,
+// with the bayonet on; stab, with it in the enemy; wall, the shield held before him.
+export function drawArms(ctx, gear, color, left, sx, sy, px, blow, lift, way = '') {
+  const { weapon: a, shield: s } = gear, name = a && (way && way !== 'wall' && THING[`${a.type}_${way}`] ? `${a.type}_${way}` : blow === 2 ? `${a.type}_hit` : a.type);
+  if (s && way !== 'wall') drawThing(ctx, 'shield', left, sx, sy, px, lift, s.mat, color);
+  if (a) drawThing(ctx, name, left, sx, sy, px, lift + (blow === 1 ? 3 : 0), a.mat, a.type === 'spear' ? color : null);
+  if (s && way === 'wall') drawThing(ctx, 'shield', left, sx + (left ? -7 : 7) * px, sy, px, lift, s.mat, color);
+}
+// Flat on the ground behind his rifle, feet away from the enemy.
+export function drawProne(ctx, look, gear, left, sx, sy, px, shot) {
+  const R = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(sx + (left ? -x - w : x) * px), Math.round(sy - y * px), Math.ceil(w * px), Math.ceil(h * px)); };
+  R(-8, 3, 13, 4, 'rgba(24,16,12,0.62)'); R(-8, 2, 2, 2, look.feet || '#33241a'); R(-6, 3, 4, 2, look.legs); R(-6, 1, 4, 1, 'rgba(24,16,12,0.35)'); R(-2, 4, 4, 3, look.cloth); R(-2, 4, 4, 1, look.trim); R(2, 5, 3, 3, look.skin); R(2, 6, 3, 2, look.hat ? look.hatColor || '#5c6844' : look.hairColor); R(4, 5, 1, 1, look.skin);
+  const n = gear.weapon?.type === 'machine_gun' ? 9 : 7; R(3, 3, n, 1, '#23262b'); R(2, 3, 2, 1, gear.weapon?.type === 'assault_rifle' ? '#23262b' : '#7a4e2a'); if (n > 7) { R(6, 2, 1, 2, '#3c424c'); R(8, 2, 1, 2, '#3c424c'); } if (shot) R(3 + n, 3, 1, 1, '#ffe27a');
 }
 // An arrow, a bolt or a bullet on its way: f, how far it has come.
 export function drawShot(ctx, kind, x0, y0, x1, y1, f, px) {

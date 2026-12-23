@@ -368,7 +368,7 @@ function tryMate(w, a, rng) {
     const band = w.state.bands?.find((b) => dist(b.campX, b.campY, a.x, a.y) < CONFIG.CAMP_RADIUS * 3);
     if (!band) return;
     let n = 0; nearAnimals(w, band.campX, band.campY, CONFIG.CAMP_RADIUS * 3, (m) => { if (m.sp === a.sp) n++; });
-    if (n >= band.store / CONFIG.RAT_STORE_PER_RAT) return;
+    if (n >= Math.min(band.store / CONFIG.RAT_STORE_PER_RAT, band.members.length * CONFIG.RATS_PER_PERSON)) return;
   } else if (sp.diet !== 'carn' && (sp.graze ?? 1) >= 0.5 && !rng.chance(Math.min(1, (localVeg(w, a) / CONFIG.BREED_VEG) ** CONFIG.BREED_VEG_POWER))) return;
   // hunters breed only when their land holds enough live prey for the whole group plus the litter
   if (sp.diet === 'carn' && preyKgAround(w, a) < CONFIG.PREY_KG_PER_HUNTER * kgOf(w, a) / 45 * (groupSize(w, a) + sp.young[1])) return;

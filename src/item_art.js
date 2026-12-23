@@ -20,6 +20,7 @@ const DRAW = {
   musket: ['..........nn', '.........ne.', '........ne..', '.......ne...', '......neW...', '.....neWw...', '....neWw....', '...gnWw.....', '..wWgwg.....', '.wWWw.......', 'wWWw........', '.ww.........'],
   pistol: ['............', '............', '.nnnnnnnnnn.', 'nneeeeeeeeen', 'nnnnnnnnnnn.', '.wWnnng.....', '.wWwn.g.....', '.wWw.gg.....', '.wWw........', 'wWWw........', 'www.........', '............'],
   rifle: ['..........nn', '.........ne.', '......nnne..', '.....neen...', '.....nneWw..', '....nneWw...', '...nnnWw....', '..WWnwwn....', '.WWWwt.n....', 'WWWw........', '.Ww.........', '............'],
+  assault_rifle: ['............', '.........ne.', '..n.....ne..', '..nn...ne...', '...nnnne....', '..nnennn....', '.nnnnnn.....', '.nnn.nn.....', 'nnn..een....', 'nn....ee....', 'n......e....', '............'],
   machine_gun: ['............', '..nnnnn.....', '.nn...nn....', 'nneeennnnnnn', 'nnnnnnneeeen', 'wWnnnnnnnnn.', 'wW.nn.gy..n.', 'w..nn.gy.n.n', '...nn.gy....', '......gy....', '............', '............'],
   shield: ['..mmmmmmmm..', '.mllllllmmd.', '.mlccggccmd.', '.mlCcggccmd.', '.mlggggggmd.', '.mlccggccmd.', '.mmccggccmd.', '.mmccggcxmd.', '..mmcggxmd..', '...mmggmd...', '....mmmd....', '.....dd.....'],
   cap: ['............', '............', '....mmmm....', '...mllmmm...', '..mllmmmmd..', '..mlmmmmmd..', '..mmmmmmdd..', '.sSsSsSsSsS.', '.SsSsSsSsSs.', '............', '............', '............'],

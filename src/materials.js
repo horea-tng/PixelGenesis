@@ -9,7 +9,7 @@ export const GOODS = ['wood', 'stone', 'metal'];
 const TIMBER = [[1, 0, 0], [1, 0, 0], [0.85, 0.15, 0], [0.7, 0.3, 0], [0.64, 0.33, 0.03], [0.55, 0.4, 0.05]];
 const SOLID = [[0.7, 0.3, 0], [0.5, 0.45, 0.05], [0.35, 0.6, 0.05], [0.2, 0.75, 0.05], [0.2, 0.75, 0.05], [0.2, 0.7, 0.1], [0.15, 0.65, 0.2], [0.08, 0.57, 0.35], [0.05, 0.5, 0.45]];
 // The bill of a building (d: its row in BUILDINGS) in an age; share: for doing one up or rebuilding it where it stands.
-export const bill = (d, era, share = 1) => (d.free ? [0, 0, 0] : ((d.wood && TIMBER[era]) || SOLID[era]).map((f) => Math.round(f * d.work * share * CONFIG.BUILD_COST)));
+export const bill = (d, era, share = 1) => (d.free ? [0, 0, 0] : ((d.wood && TIMBER[era]) || SOLID[era]).map((f, k) => (d.bare && k === 2 ? 0 : Math.round(f * d.work * share * CONFIG.BUILD_COST)))); // bare: the smithy is built without metal, it makes the first of it
 
 export const canPay = (band, cost) => cost.every((n, k) => (band[GOODS[k]] || 0) >= n);
 export function pay(band, cost) {
@@ -38,9 +38,4 @@ export function smelt(band, units) {
   const coal = (band.era || 0) < 6 ? 0 : units * CONFIG.SMELT_COAL, o = band.ores || {};
   if (coal && (o.coal || 0) < coal) units /= 2; else if (coal) o.coal -= coal;
   for (const m of RAW) { const n = Math.min(units, o[m] || 0); if (n > 0) { o[m] -= n; units -= n; gain(band, 2, n); } }
-}
-// Merchants and craftsmen trade for what the town lacks most.
-export function trade(band, units) {
-  const by = GOODS.map((g, k) => lack(band, k)), k = by.indexOf(Math.max(...by));
-  if (by[k] > 0) gain(band, k, units);
 }

@@ -14,7 +14,7 @@ import { TICKS_PER_DAY, TICKS_PER_HOUR } from './world.js';
 import { diplomacyDay, countLand, countTown } from './diplomacy.js';
 import { agesDay, enterEra, leadEra, takeTown } from './ages.js';
 import { lands, landHour, landDay, territory, takeGround } from './land.js';
-import { armyDay, frontTick, frontsHour, inLine, frontOf } from './front.js';
+import { armyDay, frontTick, frontsHour, inLine, frontOf, oldFronts } from './front.js';
 import { battleTick, clearField } from './battle.js';
 import { refugeHour, lost, moveTo } from './refuge.js';
 
@@ -72,8 +72,8 @@ function siegeHour(w, bus) {
     if (!foes.length || w.tick - (town.taken ?? -1e9) < CONFIG.SIEGE_REST_DAYS * TICKS_PER_DAY) { town.siege = 0; continue; }
     let att = 0, def = 0, by = null;
     near(w, town.campX, town.campY, CONFIG.SIEGE_RADIUS, (o) => {
-      if (!o.alive || healthOf(o) < CONFIG.DOWNED_HEALTH) return;
-      if (o.soldier && foes.includes(o.soldier.k)) { att++; by = o.soldier.k; } else if (o.soldier ? o.soldier.k === town.kingdom : o.bandId === town.id && !o.host && !o.trek && able(w, o)) def++;
+      if (!o.alive || healthOf(o) < CONFIG.HURT_HEALTH) return; // the badly hurt hold nothing
+      if (o.soldier && foes.includes(o.soldier.k)) { att++; by = o.soldier.k; } else if (o.soldier ? o.soldier.k === town.kingdom && !(o.soldier.shy > w.tick) : o.bandId === town.id && !o.host && !o.trek && able(w, o)) def++;
     });
     town.siege = att >= CONFIG.SIEGE_MIN_SOLDIERS && att >= def * CONFIG.SIEGE_ODDS ? (town.siege || 0) + 1 : 0; // the plaza held by many more attackers than defenders
     if (town.siege >= (def ? CONFIG.SIEGE_HOURS : CONFIG.SIEGE_EMPTY_HOURS)) capture(w, town, by, bus);
@@ -104,9 +104,9 @@ function capture(w, town, by, bus) {
 }
 
 export function kingdomSystems() {
-  let bus = null;
+  let bus = null, world = null;
   const day = {
-    name: 'kingdoms', every: TICKS_PER_DAY, init(w, b) { bus = b; S(w); },
+    name: 'kingdoms', every: TICKS_PER_DAY, init(w, b) { bus = b; world = w; S(w); },
     tick(w) {
       for (const band of w.state.bands) if (band.settled && !band.kingdom) found(w, band, bus);
       agesDay(w, bus);
@@ -115,9 +115,9 @@ export function kingdomSystems() {
       diplomacyDay(w, w.rng, bus);
       armyDay(w);
     },
-    serialize: () => null, deserialize() {},
+    serialize: () => null, deserialize() { if (world.state.kingdoms.length) territory(world); }, // who borders on whom is not saved, and opinions depend on it
   };
-  const hour = { name: 'war', every: TICKS_PER_HOUR, init() {}, serialize: () => null, deserialize() {},
+  const hour = { name: 'war', every: TICKS_PER_HOUR, init: oldFronts, serialize: () => null, deserialize() {},
     tick(w) {
       if (S(w).wars.some((x) => !x.end) || w.state.fronts?.length) { frontsHour(w, w.rng, bus); siegeHour(w, bus); }
       refugeHour(w, bus); clearField(w);
@@ -125,6 +125,6 @@ export function kingdomSystems() {
       if (w.terr && w.terr.made !== lands(w).version) territory(w); // the map follows at once
     } };
   const tick = { name: 'battles', every: 1, init() {}, serialize: () => null, deserialize() {},
-    tick(w) { if (w.state.fronts?.length || w.state.shells?.length) { if (w.tick % CONFIG.THINK_EVERY === 0) frontTick(w); battleTick(w, bus); } } };
+    tick(w) { if (w.state.fronts?.length || w.state.shells?.length || w.state.flights?.length) { if (w.tick % CONFIG.THINK_EVERY === 0) frontTick(w); battleTick(w, bus); } } };
   return [day, hour, tick];
 }

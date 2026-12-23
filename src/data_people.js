@@ -271,20 +271,22 @@ const METALS = ['copper', 'bronze', 'iron', 'steel', 'mythril', 'adamantine'], H
 // Item types. from, to: the eras that make them; power: a weapon's blow, the share of a blow armour stops,
 // how much a tool helps; mats: from the poorest to the best; plain: power whatever it is made of; reach:
 // tiles it strikes at; shot: what flies; two: needs both hands; hit: how surely it lands; pierce: share of
-// the armour it ignores; pace: walking speed of who wears it; beat: ticks between two blows or shots.
+// the armour it ignores; pace: walking speed of who wears it; beat: ticks between two blows or shots; front: tiles it
+// carries from one line of battle to the other, further than at prey; blade: a bayonet on it.
 export const ITEM_TYPES = {
   club: { slot: 'weapon', from: 0, to: 1, power: 1, beat: 14, mats: ['wood', 'bone'] },
   battle_axe: { slot: 'weapon', from: 0, to: 4, power: 1.25, beat: 15, hit: 0.95, mats: HEADS },
-  spear: { slot: 'weapon', from: 0, to: 3, power: 1.15, beat: 14, reach: 2.3, mats: HEADS },
-  bow: { slot: 'weapon', from: 0, to: 4, power: 1.05, beat: 26, reach: 6, hit: 0.75, shot: 'arrow', two: true, mats: ['wood', ...METALS] },
+  spear: { slot: 'weapon', from: 0, to: 4, power: 1.15, beat: 14, reach: 2.3, mats: HEADS },
+  bow: { slot: 'weapon', from: 0, to: 4, power: 1.05, beat: 26, reach: 6, front: 11.5, hit: 0.75, shot: 'arrow', two: true, mats: ['wood', ...METALS] },
   sword: { slot: 'weapon', from: 1, to: 5, power: 1.35, beat: 12, hit: 1.05, mats: METALS },
   mace: { slot: 'weapon', from: 3, to: 5, power: 1.3, beat: 14, pierce: 0.4, mats: METALS },
   halberd: { slot: 'weapon', from: 4, to: 5, power: 1.5, beat: 16, reach: 2.5, two: true, mats: METALS },
-  crossbow: { slot: 'weapon', from: 4, to: 5, power: 1.3, beat: 38, reach: 6, hit: 0.75, pierce: 0.4, shot: 'bolt', two: true, mats: METALS },
-  musket: { slot: 'weapon', from: 5, to: 6, power: 3, beat: 46, plain: true, reach: 6, hit: 0.65, pierce: 0.6, shot: 'bullet', two: true, mats: ['iron'] },
-  pistol: { slot: 'weapon', from: 6, to: 8, power: 2.6, beat: 15, plain: true, reach: 5, hit: 0.75, pierce: 0.6, shot: 'bullet', two: true, mats: ['iron'] },
-  rifle: { slot: 'weapon', from: 6, to: 8, power: 3.4, beat: 19, plain: true, reach: 7, hit: 0.85, pierce: 0.6, shot: 'bullet', two: true, mats: ['iron'] },
-  machine_gun: { slot: 'weapon', from: 7, to: 8, power: 3.9, beat: 10, plain: true, reach: 7, hit: 0.95, pierce: 0.6, shot: 'burst', two: true, mats: ['iron'] },
+  crossbow: { slot: 'weapon', from: 4, to: 5, power: 1.3, beat: 38, reach: 6, front: 12, hit: 0.75, pierce: 0.4, shot: 'bolt', two: true, mats: METALS },
+  musket: { slot: 'weapon', from: 5, to: 6, power: 3, beat: 46, plain: true, reach: 6, front: 11, blade: true, hit: 0.95, pierce: 0.6, shot: 'bullet', two: true, mats: ['iron'] },
+  pistol: { slot: 'weapon', from: 6, to: 8, power: 2.6, beat: 15, plain: true, reach: 5, front: 6, hit: 0.75, pierce: 0.6, shot: 'bullet', two: true, mats: ['iron'] },
+  rifle: { slot: 'weapon', from: 6, to: 7, power: 3.4, beat: 24, plain: true, reach: 7, front: 17, blade: true, hit: 1, pierce: 0.6, shot: 'bullet', two: true, mats: ['iron'] },
+  assault_rifle: { slot: 'weapon', from: 8, to: 8, power: 3.7, beat: 14, plain: true, reach: 7, front: 20, hit: 0.85, pierce: 0.6, shot: 'burst', two: true, mats: ['steel'] },
+  machine_gun: { slot: 'weapon', from: 6, to: 8, power: 3.9, beat: 9, plain: true, reach: 7, front: 19, hit: 1.5, pierce: 0.6, shot: 'burst', two: true, mats: ['iron'] },
   shield: { slot: 'shield', from: 1, to: 4, power: 0.1, mats: ['wood', 'leather', ...METALS] },
   cap: { slot: 'helmet', from: 0, to: 2, power: 0.04, mats: ['leather'] },
   helmet: { slot: 'helmet', from: 1, to: 5, power: 0.07, mats: METALS },
@@ -310,23 +312,53 @@ export const ITEM_TYPES = {
 // most and at least; every: hours between two shots; blow: what a hit does to walls and houses (a wooden house
 // stands about 80); r, hurt: tiles around it where people are hit, and how badly; shell: what flies; arc: how high,
 // as a share of the way; ticks: per tile of it; fire: chance that a house burns; salvo: shots in one go; armour:
-// rolls ahead of the men in an assault; wood, metal: what one costs its town.
+// rolls ahead of the men in an assault; ram: is pushed up to a town wall and beats on it; wood, metal: what one costs its town.
 export const ENGINES = {
-  ballista: { from: 2, to: 2, reach: 11, least: 2, every: 1.8, blow: 16, r: 0.7, hurt: 60, shell: 'bolt', arc: 0.08, ticks: 0.9, fire: 0.05, wood: 25, metal: 2 },
-  catapult: { from: 3, to: 3, reach: 14, least: 4, every: 2.6, blow: 34, r: 1.2, hurt: 45, shell: 'stone', arc: 0.5, ticks: 1.7, fire: 0.12, wood: 40, metal: 2 },
-  trebuchet: { from: 4, to: 4, reach: 17, least: 5, every: 3.2, blow: 48, r: 1.3, hurt: 55, shell: 'stone', arc: 0.6, ticks: 1.9, fire: 0.1, wood: 60, metal: 3 },
-  bombard: { from: 5, to: 5, reach: 15, least: 2, every: 3, blow: 46, r: 1, hurt: 70, shell: 'ball', arc: 0.14, ticks: 0.9, fire: 0.15, wood: 15, metal: 8 },
-  field_gun: { from: 6, to: 6, reach: 18, least: 3, every: 2.2, blow: 42, r: 1.6, hurt: 60, shell: 'shell', arc: 0.2, ticks: 0.8, fire: 0.3, wood: 10, metal: 10 },
-  howitzer: { from: 7, to: 8, reach: 23, least: 6, every: 2.8, blow: 72, r: 2.2, hurt: 65, shell: 'shell', arc: 0.42, ticks: 1, fire: 0.35, metal: 12 },
-  tank: { from: 7, to: 8, reach: 9, least: 0, every: 2, blow: 44, r: 1.2, hurt: 60, shell: 'shot', arc: 0.03, ticks: 0.5, fire: 0.25, metal: 16, armour: true },
-  rockets: { from: 8, to: 8, reach: 24, least: 8, every: 6, blow: 34, r: 1.7, hurt: 50, shell: 'rocket', arc: 0.3, ticks: 0.8, fire: 0.45, metal: 14, salvo: 5 },
+  ram: { from: 2, to: 4, reach: 2.2, least: 0, every: 1.1, blow: 15, r: 0, hurt: 0, shell: '', arc: 0, ticks: 1, fire: 0, wood: 30, metal: 1, ram: true },
+  ballista: { from: 2, to: 3, reach: 14, least: 2, every: 1.8, blow: 16, r: 0.7, hurt: 60, shell: 'bolt', arc: 0.08, ticks: 0.9, fire: 0.05, wood: 25, metal: 2 },
+  catapult: { from: 3, to: 4, reach: 16, least: 4, every: 2.6, blow: 34, r: 1.2, hurt: 45, shell: 'stone', arc: 0.5, ticks: 1.7, fire: 0.12, wood: 40, metal: 2 },
+  trebuchet: { from: 4, to: 4, reach: 20, least: 5, every: 3.2, blow: 48, r: 1.3, hurt: 55, shell: 'stone', arc: 0.6, ticks: 1.9, fire: 0.1, wood: 60, metal: 3 },
+  bombard: { from: 5, to: 5, reach: 17, least: 2, every: 3, blow: 46, r: 1, hurt: 70, shell: 'ball', arc: 0.14, ticks: 0.9, fire: 0.15, wood: 15, metal: 8 },
+  field_gun: { from: 6, to: 6, reach: 24, least: 3, every: 2.2, blow: 42, r: 1.6, hurt: 60, shell: 'shell', arc: 0.2, ticks: 0.8, fire: 0.3, wood: 10, metal: 10 },
+  howitzer: { from: 7, to: 8, reach: 32, least: 7, every: 2.8, blow: 72, r: 2.2, hurt: 65, shell: 'shell', arc: 0.42, ticks: 1, fire: 0.35, metal: 12 },
+  landship: { from: 7, to: 7, reach: 13, least: 0, every: 2.4, blow: 38, r: 1.1, hurt: 55, shell: 'shot', arc: 0.03, ticks: 0.5, fire: 0.2, metal: 14, armour: true },
+  tank: { from: 8, to: 8, reach: 19, least: 0, every: 1.6, blow: 48, r: 1.2, hurt: 60, shell: 'shot', arc: 0.03, ticks: 0.5, fire: 0.25, metal: 16, armour: true },
+  rockets: { from: 8, to: 8, reach: 38, least: 9, every: 6, blow: 34, r: 1.7, hurt: 50, shell: 'rocket', arc: 0.3, ticks: 0.8, fire: 0.45, metal: 14, salvo: 5 },
 };
+// What flies over the front (section 19). pace: tiles per tick; per: men of an army to each one; every: hours between
+// two flights of one machine; drops: bombs in one flight; hover: hours it stays over the front, firing at the beat of
+// its drops; dives: comes down with its load itself; lost: chance that a flight ends in flames, against an army of its
+// own age; metal: what one costs. The rest says what its bombs do, as for the engines above.
+export const AIRCRAFT = {
+  biplane: { from: 7, to: 7, pace: 0.5, per: 24, every: 10, drops: 3, lost: 0.09, metal: 10, blow: 30, r: 1.6, hurt: 55, shell: 'bomb', arc: 0, ticks: 1, fire: 0.3 },
+  jet: { from: 8, to: 8, pace: 1.5, per: 40, every: 13, drops: 3, lost: 0.06, metal: 26, blow: 58, r: 2, hurt: 62, shell: 'bomb', arc: 0, ticks: 1, fire: 0.45 },
+  helicopter: { from: 8, to: 8, pace: 0.42, per: 45, every: 11, hover: 3, drops: 12, lost: 0.08, metal: 22, blow: 20, r: 1.2, hurt: 48, shell: 'rocket', arc: 0.02, ticks: 0.6, fire: 0.3 },
+  drone: { from: 8, to: 8, pace: 0.3, per: 9, every: 6, drops: 1, dives: true, lost: 0.25, metal: 2, blow: 16, r: 1.1, hurt: 58, shell: 'shell', arc: 0, ticks: 1, fire: 0.2 },
+};
+// How every age draws up its men and fights (section 19.1). gap: tiles between two lines that only shoot at each other;
+// press: how close an assault comes; wide, deep: tiles from man to man along the line and from rank to rank; ranks: how
+// many it has when there are men enough; jag: how crooked the line is; pace: how fast an assault goes, next to running;
+// drill: crowd (a warband), wall (shields locked, in step), block (men-at-arms with their horsemen), volley (ranks that
+// fire together, then the bayonet), trench (waves out of the trenches), squad (small groups from cover to cover); mount,
+// ride: what some of the men ride, and their share; dig: what the men build in the open field (def: only those who
+// defend it); guns: tiles from the first rank to the guns; arms: what those without arms of the age are given, by weight.
+export const TACTICS = [
+  { gap: 5, press: 1.1, wide: 1.3, deep: 1.3, ranks: 3, jag: 0.8, pace: 1, drill: 'crowd', guns: 5, arms: { spear: 4, battle_axe: 2, club: 2, bow: 3 } },
+  { gap: 6, press: 1.1, wide: 0.8, deep: 0.85, ranks: 4, jag: 0, pace: 0.6, drill: 'wall', mount: 'chariot', ride: 0.12, guns: 8, arms: { spear: 6, battle_axe: 1, sword: 2, bow: 3 } },
+  { gap: 6, press: 1.1, wide: 0.8, deep: 0.85, ranks: 4, jag: 0, pace: 0.6, drill: 'wall', mount: 'chariot', ride: 0.12, guns: 8, arms: { spear: 6, sword: 3, bow: 3 } },
+  { gap: 6.5, press: 1.1, wide: 0.8, deep: 0.85, ranks: 4, jag: 0, pace: 0.65, drill: 'wall', mount: 'chariot', ride: 0.1, dig: 'stakes', def: true, guns: 8, arms: { spear: 4, sword: 4, bow: 3 } },
+  { gap: 8, press: 1.1, wide: 0.95, deep: 1, ranks: 3, jag: 0.3, pace: 0.9, drill: 'block', mount: 'horse', ride: 0.2, dig: 'stakes', def: true, guns: 8, arms: { sword: 3, spear: 2, battle_axe: 1.5, mace: 1, halberd: 1.5, bow: 2, crossbow: 2 } },
+  { gap: 8.5, press: 1.2, wide: 0.8, deep: 1, ranks: 3, jag: 0, pace: 0.8, drill: 'volley', mount: 'horse', ride: 0.14, dig: 'gabion', def: true, guns: 0.6, arms: { musket: 1 } },
+  { gap: 11.5, press: 1.2, wide: 1.35, deep: 2.4, ranks: 2, jag: 0.6, pace: 1, drill: 'trench', mount: 'horse', ride: 0.08, dig: 'trench', guns: 8, arms: { rifle: 12, machine_gun: 1 } },
+  { gap: 14, press: 1.2, wide: 1.5, deep: 3.4, ranks: 2, jag: 0.95, pace: 1, drill: 'trench', dig: 'trench', guns: 11, arms: { rifle: 7, machine_gun: 1 } },
+  { gap: 16, press: 6.5, wide: 1.9, deep: 5.5, ranks: 3, jag: 0, pace: 1.1, drill: 'squad', dig: 'sandbag', guns: 13, arms: { assault_rifle: 7, machine_gun: 1 } },
+];
 // Quality, from the maker's skill, mood and luck; the last one gets a name of its own.
 export const QUALITIES = [{ id: 'crude', mul: 0.85 }, { id: 'normal', mul: 1 }, { id: 'fine', mul: 1.15 }, { id: 'masterwork', mul: 1.35 }, { id: 'legendary', mul: 1.7 }];
 // Special properties of fine things, and the slots or types they fit: power and hit multiply those of the
 // item, uses its life, pace the walk of who wears it; guard adds to what armour stops; legend: only on legends.
 export const ITEM_MODS = {
-  sharp: { fits: ['battle_axe', 'spear', 'sword', 'halberd', 'knife', 'sickle', 'axe', 'pick', 'hoe'], power: 1.15 }, strong: { fits: ['club', 'mace', 'bow', 'crossbow', 'musket', 'pistol', 'rifle', 'machine_gun', 'hammer'], power: 1.15 },
+  sharp: { fits: ['battle_axe', 'spear', 'sword', 'halberd', 'knife', 'sickle', 'axe', 'pick', 'hoe'], power: 1.15 }, strong: { fits: ['club', 'mace', 'bow', 'crossbow', 'musket', 'pistol', 'rifle', 'assault_rifle', 'machine_gun', 'hammer'], power: 1.15 },
   balanced: { fits: ['weapon'], hit: 1.12 }, flaming: { fits: ['battle_axe', 'spear', 'sword', 'mace', 'halberd', 'bow'], power: 1.25, legend: true },
   thick: { fits: ['shield', 'helmet', 'armor'], power: 1.15 }, light: { fits: ['shield', 'armor', 'boots'], pace: 1.04 }, sturdy: { fits: ['weapon', 'shield', 'helmet', 'armor', 'boots', 'tool'], uses: 2 },
   blessed: { fits: ['weapon', 'shield', 'armor', 'ring', 'amulet'], guard: 0.05 },

@@ -17,7 +17,8 @@ import { lands, cellAt, give, claimable, grow } from './land.js';
 
 const DAY = TICKS_PER_DAY, st = (w) => { w.state.wars ||= []; w.state.alliances ||= []; w.state.ties ||= {}; return w.state; };
 const key = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
-const tie = (w, a, b) => (st(w).ties[key(a, b)] ||= { mood: 0, met: w.tick });
+export const tie = (w, a, b) => (st(w).ties[key(a, b)] ||= { mood: 0, met: w.tick });
+export const tieOf = (w, a, b) => st(w).ties[key(a, b)]; // what there is between them, if anything yet
 const pair = (x, a, b) => (x.a === a && x.b === b) || (x.a === b && x.b === a);
 export const POLICIES = ['balanced', 'expand', 'build', 'peace', 'conquer'];
 export const warOf = (w, a, b) => st(w).wars.find((x) => !x.end && pair(x, a, b)) || null;
@@ -50,7 +51,7 @@ export function opinion(w, a, b) {
   const pa = powerOf(w, a), pb = powerOf(w, b);
   if (pb > pa * 2) add('fear', -8); else if (pa > pb * 2.5) add('contempt', -6);
   if (a.policy === 'conquer') add('greed', -24); else if (a.policy === 'peace') add('peaceful', 12);
-  if (T) add(T.mood < 0 ? 'insults' : 'gifts', T.mood);
+  if (T) { add(T.mood < 0 ? 'insults' : 'gifts', T.mood); add('trade', Math.min(CONFIG.TRADE_FRIENDS, (T.trade || 0) / CONFIG.TRADE_PER_POINT)); if (T.embargo) add('embargo', -CONFIG.EMBARGO_MOOD); }
   return { total: Math.max(-100, Math.min(100, parts.reduce((s, p) => s + p.v, 0))), parts: parts.sort((x, y) => Math.abs(y.v) - Math.abs(x.v)) };
 }
 export function nudge(w, a, b, by) { const t = tie(w, a, b); t.mood = Math.max(-80, Math.min(80, t.mood + by)); } // a gift or an insult; it fades with time
@@ -184,9 +185,9 @@ export function moveCapital(w, town) { const k = kingdomById(w, town.kingdom); i
 // ---------- the rulers' day ----------
 const LEAN = { conquer: ['ambitious', 'bloodthirsty', 'wrathful', 'cruel', 'greedy'], peace: ['pacifist', 'kind', 'patient', 'trusting', 'content'], expand: ['curious', 'brave', 'nature_lover', 'athletic', 'xenophile'], build: ['diligent', 'perfectionist', 'wise', 'creative', 'workaholic', 'just'] };
 function choosePolicy(w, k, rng) {
-  const day = Math.floor(w.tick / DAY), r = rulerOf(w, k);
-  if (k.policyBy === 'player' || (k.policy && k.ruler === r?.id && day - k.policyDay < CONFIG.POLICY_DAYS)) return;
-  k.ruler = r?.id;
+  const day = Math.floor(w.tick / DAY), r = rulerOf(w, k), id = r?.id ?? null; // not undefined, which a save leaves out
+  if (k.policyBy === 'player' || (k.policy && k.ruler === id && day - k.policyDay < CONFIG.POLICY_DAYS)) return;
+  k.ruler = id;
   const score = (p) => rng.range(0, 1.6) + (p === 'balanced' ? 0.8 : (LEAN[p] || []).filter((t) => r?.traits.includes(t)).length * 1.2 - (p === 'conquer' ? 0.5 : 0));
   setPolicy(w, k, POLICIES.map((p) => [score(p), p]).sort((a, b) => b[0] - a[0])[0][1], false);
 }
@@ -200,7 +201,8 @@ export function diplomacyDay(w, rng, bus) {
     if (x.main && !s.wars.some((m) => m.id === x.main && !m.end)) { x.end = w.tick; continue; }
     if (days < CONFIG.WAR_MIN_DAYS || x.main) continue;
     const loss = (k) => (x.dead?.[k.id] || 0) / Math.max(12, peopleOf(w, k)), worn = Math.max(loss(A), loss(B)), calm = (A.policy === 'peace') + (B.policy === 'peace') - (A.policy === 'conquer') * 0.5;
-    if (rng.chance(Math.min(0.6, CONFIG.PEACE_CHANCE_PER_DAY * (1 + worn * 8 + Math.max(0, days - 20) / 15 + calm)))) makePeace(w, x.a, x.b, bus);
+    const fighting = (w.state.fronts || []).some((f) => f.war === x.id && f.state !== 'home' && f.state !== 'muster'); // nobody stops in the middle of a battle, unless he has had more than enough
+    if (rng.chance((fighting && worn < 0.25 ? 0.2 : 1) * Math.min(0.6, CONFIG.PEACE_CHANCE_PER_DAY * (1 + worn * 8 + Math.max(0, days - 20) / 15 + calm)))) makePeace(w, x.a, x.b, bus);
   }
   const now = s.kingdoms.filter((k) => k.alive);
   for (const k of now) choosePolicy(w, k, rng);

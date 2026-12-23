@@ -17,6 +17,7 @@ import { addFlood } from './water.js';
 import { spawnCloud } from './weather.js';
 import { walkable } from './path.js';
 import { buildingsNear, damage, setAlight, standing, tearUp } from './town.js';
+import { hitShips, fleet, lose } from './trade.js';
 
 const SEA = CONFIG.SEA_LEVEL, TAU = Math.PI * 2;
 const inside = (w, x, y) => x >= 0 && y >= 0 && x < w.size && y < w.size;
@@ -97,7 +98,7 @@ export function blast(w, x, y, kind, bus) {
     const k = 1 - d / (reach + 0.5);
     if (!damage(w, q, b.power * k * k * rng.range(0.8, 1.25), b.cause === 'fire' ? 'fire' : b.cause === 'lava' ? 'lava' : 'rubble', bus) && rng.float() < b.fire * k * 1.4) setAlight(w, q);
   });
-  strike(w, x, y, R * 1.15, b.deadly, b.cause, bus, b.cause === 'blast' ? 'cut' : 'burn');
+  strike(w, x, y, R * 1.15, b.deadly, b.cause, bus, b.cause === 'blast' ? 'cut' : 'burn'); hitShips(w, x, y, reach + 1, 'bomb', bus);
   around(w, x, y, box, (i, d) => {
     if (t.height[i] < SEA) return;
     const k = 1 - d / (R + 0.5);
@@ -127,6 +128,7 @@ export function blast(w, x, y, kind, bus) {
 // A bolt at (x, y). sure: the player's, which always burns; those of a storm mostly hit nothing and light dry land only.
 export function lightning(w, x, y, bus, sure = false) {
   const t = w.tiles, i = at(w, x, y), rng = w.rng, lit = (sure || t.soilWater[i] < CONFIG.LIGHTNING_DRY_SOIL) && ignite(w, i, sure ? 40 : 0);
+  hitShips(w, x, y, 1.6, 'lightning', bus, sure ? 1 : 0.25);
   if (bus) bus.emit('lightning', { x, y, fire: lit });
   const b = standing(w, i);
   if (b && (sure || rng.chance(CONFIG.BOLT_HOUSE)) && !damage(w, b, sure ? 0.4 : 0.1, 'lightning', bus)) setAlight(w, b);
@@ -222,7 +224,7 @@ export function pour(w, what, x, y, r, tiles, bus) {
 export function ray(w, x, y, bus) {
   const i = at(w, x, y), t = w.tiles;
   strike(w, x, y, 1.8, 0.7, 'ray', bus);
-  buildingsNear(w, x, y, 1, (b) => { if (!damage(w, b, 0.35, 'fire', bus)) setAlight(w, b); });
+  buildingsNear(w, x, y, 1, (b) => { if (!damage(w, b, 0.35, 'fire', bus)) setAlight(w, b); }); hitShips(w, x, y, 1.8, 'ray', bus);
   around(w, x, y, 1.5, (j) => { scorch(w, j); if (w.rng.chance(0.5)) ignite(w, j, 30); });
   if (t.height[i] >= SEA && w.rng.chance(0.4)) addLava(w, i, 30);
   panic(w, x, y, 9);
@@ -317,6 +319,10 @@ function tsunamiStep(w, h, bus) {
       if (inside(w, nx, ny) && walkable(w, at(w, nx, ny))) { p.x = nx; p.y = ny; p.ai.path = null; }
       if (w.tick - p.hurt > CONFIG.SCALD_TICKS) hurt(w, p, rng.range(10, 45), 'bruise', 'wave', bus);
     });
+    for (const s of fleet(w)) { // ships ride it out or go down
+      const ox = s.x - h.x, oy = s.y - h.y, n = (h.e.length - 1) / 2, c = Math.round((-ox * h.dy + oy * h.dx) / step + n);
+      if (c >= 0 && c < h.e.length && h.e[c] > 5 && Math.abs(ox * h.dx + oy * h.dy + (c / n - 1) ** 2 * CONFIG.TSUNAMI_BOW - h.done) <= 0.9 && rng.float() < h.e[c] / 100 * CONFIG.TSUNAMI_SHIPS) lose(w, s, 'wave', bus);
+    }
     if (!left || h.done > CONFIG.TSUNAMI_REACH) h.dur = 0;
   }
 }
@@ -340,6 +346,7 @@ function tornadoStep(w, h, bus) {
   });
   h.hot = Math.max(0, h.hot - 1);
   buildingsNear(w, cx, cy, h.r, (b, d) => damage(w, b, CONFIG.TORNADO_BLOW * (1 - d / (h.r + 1)) * rng.range(0.5, 1.5), 'tornado', bus));
+  hitShips(w, h.x, h.y, h.r, 'tornado', bus, 0.3);
   living(w, h.x, h.y, h.r + 0.5, (p, a, k) => {
     if (a) { if (rng.float() < 0.12 * k) killAnimal(w, a, 'tornado', bus); return; }
     if (rng.float() > 0.35) return;
@@ -361,7 +368,7 @@ function holeStep(w, h, bus) {
     if (d < core * 0.6) { if (p) kill(w, p, 'black_hole', null, bus); else killAnimal(w, a, 'black_hole', bus, false); }
   });
   if (h.t % CONFIG.HOLE_EVERY) return;
-  buildingsNear(w, h.x, h.y, h.r * (0.4 + f * 0.7), (b, d) => damage(w, b, 0.16 * (1.3 - d / (h.r + 1)), 'black_hole', bus));
+  buildingsNear(w, h.x, h.y, h.r * (0.4 + f * 0.7), (b, d) => damage(w, b, 0.16 * (1.3 - d / (h.r + 1)), 'black_hole', bus)); hitShips(w, h.x, h.y, h.r * (0.4 + f * 0.7), 'black_hole', bus);
   around(w, h.x, h.y, h.r * (0.4 + f * 0.6), (i, d) => { if (rng.float() < 0.25) { fell(w, i, 0); t.fire[i] = 0; t.lava[i] = 0; if (t.height[i] >= SEA && rng.float() < 0.4 * (1 - d / (h.r + 1))) { scorch(w, i, 0); tearUp(w, i); if (t.height[i] > SEA) { t.height[i]--; markChunk(w, i); } } } });
   if (h.t >= h.dur) blast(w, h.x, h.y, 'collapse', bus);
 }

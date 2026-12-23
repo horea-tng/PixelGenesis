@@ -4,7 +4,7 @@
 // biomes: one button for every kind, nothing behind a list), Ages, Destruction (bombs, what you pour), Other. Each
 // tab is a list of groups with a caption; the bar shows them side by side with a divider between them, two buttons
 // high, or three smaller ones where there are many. After the races come the powers over countries: war, peace,
-// alliances, their land. 'main' is the home panel (time, world, save, settings and the world stats).
+// alliances, their trade, their land. 'main' is the home panel (time, world, save, settings and the world stats).
 import { TERRAIN_TOOLS, NATURE_TOOLS, DESTRUCTION_TOOLS, INFO_TOOLS, RACES, SPECIES, BIOMES, BIOME, MINERALS, AGES } from './data.js';
 
 const pick = (list, ids) => ids.map((id) => list.find((x) => x.id === id)).filter(Boolean);
@@ -12,7 +12,7 @@ const T = (...ids) => pick(TERRAIN_TOOLS, ids), N = (...ids) => pick(NATURE_TOOL
 const G = (cap, tools) => ({ cap, tools });
 
 export const RACE_TOOLS = RACES.map((r) => ({ id: `spawn_${r.id}`, race: r.id }));
-const C = (...ids) => ids.map((id) => ({ id, kind: id === 'countries' ? 'action' : id === 'land_give' || id === 'land_cut' ? 'brush' : 'click' })); // countries: country_tools.js
+const C = (...ids) => ids.map((id) => ({ id, kind: id === 'countries' || id === 'trade_routes' ? 'action' : id === 'land_give' || id === 'land_cut' ? 'brush' : 'click' })); // countries: country_tools.js
 export const CREATURE_TOOLS = SPECIES.map((sp, k) => ({ id: `spawn_${sp.id}`, species: k })).filter((x) => !SPECIES[x.species].tame);
 const creatures = (f) => CREATURE_TOOLS.filter((x) => f(SPECIES[x.species]));
 
@@ -28,7 +28,7 @@ const D = (group) => DESTRUCTION_TOOLS.filter((x) => x.group === group);
 
 export const TABS = [
   { id: 'drawing', groups: [G('land', T('raise', 'lower', 'flatten', 'smooth')), G('water', T('deep_sea', 'sea', 'shallows', 'river', 'lake')), G('islands', T('island_small', 'island_medium', 'island_large', 'mountain')), G('ground', T('sand', 'dirt', 'eraser'))] },
-  { id: 'civ', groups: [G('races', RACE_TOOLS), G('diplomacy', C('dip_war', 'dip_peace', 'dip_ally', 'dip_break', 'dip_unite', 'dip_rebel')), G('borders', C('land_expand', 'land_settlers', 'land_give', 'land_cut', 'countries'))] },
+  { id: 'civ', groups: [G('races', RACE_TOOLS), G('diplomacy', C('dip_war', 'dip_peace', 'dip_ally', 'dip_break', 'dip_unite', 'dip_rebel')), G('trade', C('dip_trade', 'dip_embargo', 'trade_routes')), G('borders', C('land_expand', 'land_settlers', 'land_give', 'land_cut', 'countries'))] },
   { id: 'creatures', groups: [G('grazers', creatures((s) => s.diet === 'herb')), G('hunters', creatures((s) => s.diet !== 'herb' && !s.pest)), G('pests', creatures((s) => s.pest))] },
   { id: 'nature', groups: [G('weather', N('weather_clear', 'weather_rain', 'weather_storm', 'weather_snow', 'skip_day', 'skip_night')),
     G('plants', N('plant_trees', 'plant_bushes', 'plant_crops', 'plant_flowers', 'fertilize')),

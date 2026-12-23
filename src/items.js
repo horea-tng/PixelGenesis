@@ -4,7 +4,7 @@
 // out, fighters first; heirs inherit; the victor takes the arms of the fallen; and a smith's best piece,
 // or a weapon that has seen enough blood, gets a name.
 import { CONFIG } from './config.js';
-import { ITEM_TYPES as TYPES, MATERIALS as MATS, QUALITIES, ITEM_MODS as MODS } from './data.js';
+import { ITEM_TYPES as TYPES, MATERIALS as MATS, QUALITIES, ITEM_MODS as MODS, TACTICS } from './data.js';
 import { alive, ageOf, addLog } from './entities.js';
 import { skill, gainXp } from './skills.js';
 import { bandOf } from './settlement.js';
@@ -104,7 +104,7 @@ export function forge(w, p, band, rng) {
     if (!key) break;
     need[key]--;
     const all = (TYPES[key] ? [key] : typesOf(key, era)).map((t) => [t, material(band, t, era, rng)]).filter(([, m]) => m);
-    const shots = all.filter(([t]) => TYPES[t].shot), blades = all.filter(([t]) => !TYPES[t].shot), from = shots.length && (!blades.length || rng.chance(0.35)) ? shots : blades;
+    const like = TACTICS[era].arms, from = key === 'weapon' ? all.flatMap((a) => Array(Math.ceil((like[a[0]] || 0.5) * 2)).fill(a)) : all; // arms in the mixture this age fights with
     if (!from.length) { band.noMetal = Math.floor(w.tick / TICKS_PER_DAY); continue; } // nothing to make it of: the miners know
     const [type, mat] = rng.pick(from), level = Math.max(skill(p, 'smithing'), skill(p, 'carpentry') * 0.6);
     pay(band, type, mat);
@@ -181,10 +181,32 @@ export function handOut(w, band, members) {
   }
   if (era > 0 && band.smithy) for (const k of ['weapon', 'shield', 'helmet', 'armor']) { const more = Math.ceil(n * CONFIG.ARMORY_SPARE) - (shelf[k]?.length || 0); if (more > 0 && (k !== 'shield' || era < 5)) need[k] = (need[k] || 0) + more * 0.5; } // for the day war comes
   // the store keeps the best; the rest, and whatever is of an age before the last, is melted down
-  const melt = (it) => { if (MATS[it.mat].ore && !MATS[it.mat].rare && !MATS[it.mat].dear) band.metal = (band.metal || 0) + (COST[TYPES[it.type].slot] || 0) * 0.5; };
+  const melt = (it) => { if (!it.lent && MATS[it.mat].ore && !MATS[it.mat].rare && !MATS[it.mat].dear) gain(band, 2, (COST[TYPES[it.type].slot] || 0) * 0.5); };
   const rest = Object.values(shelf).flat().filter((it) => it.name || !dated(it, era - 1) || melt(it)).map((it) => [it, (it.name ? 99 : 0) + worth(it) * (dated(it, era) ? 0.3 : 1) / (standard(keyOf(it), era) || 9)]).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id).map(([it]) => it);
   rest.splice(Math.ceil(n * CONFIG.ARMORY_MAX) + 4).forEach(melt);
   band.armory = rest; band.need = need;
+}
+// The call to arms: whoever has nothing of this age to fight with gets it out of the town's stores, in the mixture his
+// age fights with (TACTICS), and a shield, a helmet and armour. Metal is paid for; when there is none left, a town
+// still finds a weapon for every man (lent: nobody can melt that down later), but no more armour.
+export function equip(w, band, men) {
+  const era = band.era || 0, arms = TACTICS[era].arms, have = {}, fit = (p) => arms[p.gear.weapon?.type] > 0;
+  const give = (p, type, must) => {
+    const slot = TYPES[type].slot, cost = COST[slot], all = TYPES[type].mats.filter((m) => !MATS[m].rare && !MATS[m].dear && (MATS[m].era || 0) <= era && lastOf(type, m) >= era);
+    const paid = all.filter((m) => !MATS[m].ore || (band.ores?.[MATS[m].ore] || 0) >= cost || (band.metal || 0) >= cost).pop(), mat = paid || (must && all[all.length - 1]); if (!mat) return;
+    const it = makeItem(w, w.rng, type, mat); if (paid) pay(band, type, mat); else it.lent = true;
+    if (p.gear[slot]) (band.armory ||= []).push(p.gear[slot]);
+    put(p, slot, it);
+  };
+  for (const p of men) { p.gear ||= noGear(); if (fit(p)) have[p.gear.weapon.type] = (have[p.gear.weapon.type] || 0) + 1; }
+  for (const p of men) {
+    if (!fit(p)) { // of what suits him, the kind there is least of next to what there should be
+      const all = Object.keys(arms), mine = all.filter((t) => !!TYPES[t].shot === archer(p)), type = (mine.length ? mine : all).reduce((a, t) => ((have[t] || 0) / arms[t] < (have[a] || 0) / arms[a] ? t : a));
+      have[type] = (have[type] || 0) + 1; give(p, type, true);
+    }
+    const g = p.gear; if (!g.shield && era > 0 && era < 5 && !TYPES[g.weapon.type].two) give(p, 'shield');
+    if (!g.helmet) give(p, w.rng.pick(typesOf('helmet', era))); if (!g.armor && era !== 5) give(p, w.rng.pick(typesOf('armor', era))); // musketeers wear cloth
+  }
 }
 export function itemsDay(w, band, members) {
   if (!members.length) return;

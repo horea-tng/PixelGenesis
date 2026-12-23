@@ -3,8 +3,10 @@
 // (items.js); the pose follows the work: walking with a stride that matches the ground covered,
 // swinging axes, picks and hammers, bending over the crops, carrying the load home, sitting down to eat, talking face to face, swimming, sleeping on a mat. People inside a house are not
 // drawn. Between two steps of the simulation everyone is moved smoothly. Zoomed far out people are dots.
-// In a war (war_art.js draws the rest of it): gunners beside their guns, men head and shoulders out of a trench or up
-// on the town wall, generals with their standard, torches, and families on the road with all they could carry.
+// In a war (war_art.js draws the rest of it): gunners beside their guns, horsemen and chariots, men head and shoulders
+// out of a trench or up on the town wall, shields held before the first rank, musketeers kneeling before those who stand,
+// machine guns on their stands, riflemen flat on the ground, bayonets, flags and generals with their standard, torches,
+// and families on the road with all they could carry.
 import { CONFIG } from './config.js';
 import { TICKS_PER_DAY, WATER } from './world.js';
 import { MATERIALS, ITEM_TYPES, MINERALS, ENGINES } from './data.js';
@@ -12,7 +14,7 @@ import { oreColors } from './ore_art.js';
 import { hash01 } from './rng.js';
 import { indoors, building, townColor } from './town.js';
 import { flagRamp, roofRamp } from './building_art.js';
-import { peopleSheet, drawBody, drawThing, drawArms, drawShot, drawBubble, POSE, MUZZLE } from './people_art.js';
+import { peopleSheet, drawBody, drawThing, drawArms, drawShot, drawBubble, drawProne, POSE, MUZZLE, COAT } from './people_art.js';
 import { drawStandard, muzzle } from './war_art.js';
 
 const SKIN = [[247, 224, 205], [232, 196, 160], [205, 160, 115], [160, 112, 72], [110, 72, 45], [70, 45, 30]];
@@ -75,6 +77,7 @@ function visual(p, v, band) {
   const going = p.ai.path?.length > 0;
   if (d > 0.002) { if (Math.abs(dx) > Math.abs(dy) * 0.7) { s.view = 0; if (Math.abs(dx) > 0.001) s.left = dx < 0; } else s.view = dy > 0 ? 1 : 2; }
   s.moving = going || d > 0.01 ? 6 : Math.max(0, s.moving - 1);
+  const duty = p.soldier; if (duty?.f && !duty.o && duty.x !== undefined && Math.hypot(duty.x - p.x, duty.y - p.y) < 5 && v.drill?.has(duty.f)) { s.view = Math.abs(duty.fx) > 0.55 || duty.m ? 0 : duty.fy > 0 ? 1 : 2; s.left = p.dir < 0; } // in the line everyone looks at the enemy, whichever way he steps
   const era = band ? wornEra(v.w, band, p) : 0, color = band ? townColor(band) : '#b09468', king = !!band && p.id === band.chiefId && v.capitals.has(band.id), key = `${p.age < 13 ? 0 : p.age < 45 ? 1 : p.age | 0}|${era}|${color}|${p.job}|${p.soldier ? 1 : 0}|${king ? 1 : 0}|${p.gear.helmet?.id || 0}|${p.gear.armor?.id || 0}`;
   if (s.key !== key) { s.key = key; s.look = dress(p, era, color, king); s.sheet = peopleSheet(s.look); s.flag = css(flagRamp(color)[3]); }
   return s;
@@ -108,10 +111,12 @@ function drawPerson(v, p, s, band) {
   if (p.health < CONFIG.DOWNED_HEALTH || (p.body.asleep && !s.moving)) { drawLying(v, s, sx, sy, p.health >= CONFIG.DOWNED_HEALTH); return; }
   const wet = w.tiles.waterType[i] !== WATER.NONE && !w.tiles.road[i] && w.tiles.ice[i] <= 20, walk = s.moving > 0, beat = Math.floor(now / 230 + id * 0.7), work = !walk && t?.phase === 'work' ? t.id : null;
   const arms = p.gear.weapon, far = !!(arms && ITEM_TYPES[arms.type].shot), fight = p.soldier?.fight > w.tick - TICKS_PER_DAY / 24 || (far && p.shot && w.tick - p.shot[0] < CONFIG.SHOT_TICKS * 2);
+  const drill = duty?.f && !duty.o && duty.x !== undefined ? v.drill.get(duty.f)?.[duty.side] : null, down = drill && !walk && duty.still > 20, melee = fight && arms && duty && duty.fight > (p.shot?.[0] ?? -99);
   let pose = POSE.stand, left = fight || (duty?.x !== undefined && !walk) ? p.dir < 0 : s.left, lift = 0, tool = null, chip = null;
+  if (duty?.m) { drawRider(v, p, s, sx, sy, left, fight, beat, melee, era); if (v.leaders.has(id)) drawStandard(v, sx, sy - 3 * px, band ? townColor(band) : '#b09468', left); return; }
   if (v.leaders.has(id)) drawStandard(v, sx, sy, band ? townColor(band) : '#b09468', left);
   if (E) { // a tank and a truck with rockets hide the man; the others stand beside him, or roll behind him when he pulls them along
-    const hides = E.armour || E.salvo, age = gun.fired ? v.tick - gun.fired : 999, powder = gun.e in MUZZLE, d = left ? -1 : 1, back = powder && age < 16 ? 2.5 * Math.min(1, (16 - age) / 13) : 0, name = !powder && age < 40 ? `${gun.e}_fired` : gun.e;
+    const hides = E.armour || E.salvo || E.ram, age = gun.fired ? v.tick - gun.fired : 999, powder = gun.e in MUZZLE, d = left ? -1 : 1, back = powder && age < 16 ? 2.5 * Math.min(1, (16 - age) / 13) : 0, name = !powder && age < (E.ram ? 7 : 40) ? `${gun.e}_fired` : gun.e;
     if (!hides) drawBody(ctx, s.sheet, walk ? POSE.w0 + (Math.floor(s.way / 0.24) & 3) : age < 8 ? POSE.up : age < 60 ? POSE.bend : POSE.stand, left, sx, sy, px, 0);
     drawThing(ctx, name, !hides && walk ? !left : left, sx - d * back * px, sy, px, 0, null, s.flag);
     if (powder && age < 36) v.over.push(() => muzzle(v, sx + d * (MUZZLE[gun.e][0] - back) * px, sy - MUZZLE[gun.e][1] * px, left, age, 'gun'));
@@ -140,6 +145,12 @@ function drawPerson(v, p, s, band) {
     const r = Math.floor(now / 260 + id) & 1; ctx.fillStyle = 'rgba(225,242,252,0.75)'; ctx.fillRect(Math.round(sx - px * (3 + r)), Math.round(sy - px * 2), Math.round(px * (6 + r * 2)), Math.max(1, Math.round(px * 0.8)));
     return;
   }
+  // in the line: flat on the ground or on one knee, a machine gun on its stand, the flag of the company
+  const heavy = down && arms?.type === 'machine_gun', lies = down && far && !heavy && !melee && !v.trench.has(i) && w.tiles.road[i] !== 3 && ((drill === 'squad' && !duty.hid) || (drill === 'trench' && era === 6 && duty.r === 0));
+  if (lies) { drawProne(ctx, L, p.gear, left, sx, sy, px, p.shot && v.tick - p.shot[0] < 3); if (p.shot && v.tick - p.shot[0] < 26) { const mx = sx + (left ? -1 : 1) * 10 * px, my = sy - 2.5 * px, a = v.tick - p.shot[0]; v.over.push(() => muzzle(v, mx, my, left, a < 7 ? a % 2.4 : a, 'shot')); } return; }
+  const kneels = heavy || (down && far && !melee && ((drill === 'volley' && duty.r === 0) || (drill === 'squad' && duty.hid && beat % 5 < 3))), way = melee && arms?.type in STAB ? 'stab' : arms?.type in STAB && drill && !fight ? 'b' : drill && duty.r === 0 && (drill === 'wall' || drill === 'block') ? 'wall' : '';
+  if (kneels) pose = POSE.sit; else if (melee && far) pose = POSE.reach; if (drill && duty.flag && !fight) tool = 'banner';
+  if (duty?.side === 'a' && v.ladders.has(i) && drill) lift += ((now / 700 + id * 0.37) % 1) * WALL_TOP; // up the ladder
   const ore = tool === 'ore' || tool === 'truck_ore' ? `ore_${MINERALS[p.inventory.ore?.m || 0].id}` : null;
   if (tool === 'tractor') { drawThing(ctx, tool, (id + Math.floor(now / 4000)) & 1, sx + Math.sin(now / 1300 + id) * 5 * px, sy, px, 0); return; } // up and down the field
   if (/^(truck|car\d)/.test(tool)) { drawThing(ctx, tool, s.left, sx, sy, px, 0, ore); return; }
@@ -150,12 +161,19 @@ function drawPerson(v, p, s, band) {
   drawBody(ctx, s.sheet, pose, left, sx, sy, px, lift);
   if (work === 'forge') drawThing(ctx, 'anvil', left, sx, sy, px, 0);
   if (tool && !behind) { const own = p.gear.tool; drawThing(ctx, tool, left, sx, sy, px, lift, tool === 'toy' ? own.mat : /^(axe|pick|hammer|hoe)/.test(tool) ? (own && !['wood', 'bone', 'cloth', 'leather'].includes(own.mat) ? own.mat : HEAD[era]) : null, tool === 'banner' ? s.flag : null); }
-  if (fight || (!tool && !L.child && pose !== POSE.sit && pose !== POSE.bend && bearsArms(p, band))) if (torch) { drawThing(ctx, 'torch', left, sx, sy, px, beat & 1 ? 3 : 0); } else drawArms(ctx, p.gear, s.flag, left, sx, sy, px, fight ? (beat & 1 && !far ? 1 : 2) : 0, lift);
+  if (fight || kneels || (!tool && !L.child && pose !== POSE.sit && pose !== POSE.bend && bearsArms(p, band))) if (torch) { drawThing(ctx, 'torch', left, sx, sy, px, beat & 1 ? 3 : 0); } else if (heavy) drawThing(ctx, 'mg_nest', left, sx, sy, px, 0); else drawArms(ctx, p.gear, s.flag, left, sx, sy, px, fight ? (beat & 1 && !far ? 1 : 2) : 0, lift - (kneels ? 2 : 0), way);
   if (dug) ctx.restore();
   if (far && p.shot && !torch && (p.shot[3] === 'bullet' || p.shot[3] === 'burst')) { const a = v.tick - p.shot[0]; if (a < 26) { const mx = sx + (left ? -1 : 1) * 8 * px, my = sy - 7 * px; v.over.push(() => muzzle(v, mx, my, left, p.shot[3] === 'burst' && a < 7 ? a % 2.4 : a, arms.type === 'musket' ? 'powder' : 'shot')); } }
   if (!arms && p.age > 66 && !tool && !walk) drawThing(ctx, 'cane', left, sx, sy, px, 0);
   if (w.tick - p.hurt < 9) { const f = (w.tick - p.hurt) / 9; ctx.fillStyle = '#d8281e'; for (const [a, b] of [[-3, 6], [2, 7], [0, 4]]) ctx.fillRect(Math.round(sx + a * (1 + f) * px), Math.round(sy - (b + Math.sin(f * 3.1) * 3) * px), Math.ceil(px), Math.ceil(px)); }
   if (chip) { const f = (now / 230 + id * 0.7) % 1, d = left ? -1 : 1; ctx.fillStyle = chip; for (const [a, b] of [[5, 5], [6, 3]]) ctx.fillRect(Math.round(sx + d * (a + f * 3) * px), Math.round(sy - (b + Math.sin(f * 3.1) * 3) * px), Math.ceil(px), Math.ceil(px)); }
+}
+const STAB = { musket: 1, rifle: 1 }, SABRE = { weapon: { type: 'sword', mat: 'steel' } };
+// A horseman, or a man on his chariot. In the ages of the musket and the rifle they ride with the sabre.
+function drawRider(v, p, s, sx, sy, left, fight, beat, melee, era) {
+  const { ctx, px } = v, duty = p.soldier, run = s.moving > 0, fr = run ? (Math.floor(s.way / 0.55) & 1 ? '_a' : '_b') : '', coat = COAT[p.id % COAT.length], up = fr === '_b' ? 1 : 0, gear = era >= 5 ? SABRE : p.gear, far = !!ITEM_TYPES[gear.weapon?.type]?.shot, blow = fight || duty.leap === 2 ? (beat & 1 && !far ? 1 : 2) : 0;
+  if (duty.m === 'horse') { drawThing(ctx, `horse${fr}`, left, sx, sy, px, 0, coat, s.flag); drawBody(ctx, s.sheet, POSE.sit, left, sx, sy, px, 5 + up); drawArms(ctx, gear, s.flag, left, sx, sy, px, blow, 6 + up); return; }
+  drawBody(ctx, s.sheet, blow ? POSE.reach : POSE.stand, left, sx, sy, px, 4); drawArms(ctx, gear, s.flag, left, sx, sy, px, blow, 4); drawThing(ctx, `chariot${fr}`, left, sx, sy, px, 0, coat, s.flag);
 }
 // Asleep on a mat under a blanket, or lying hurt on the ground.
 function drawLying(v, s, sx, sy, mat) {

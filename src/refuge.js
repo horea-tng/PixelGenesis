@@ -20,7 +20,8 @@ import { gain } from './materials.js';
 import { unload } from './mining.js';
 import { kingdomById, enemiesOf } from './kingdoms.js';
 import { allied, opinion } from './diplomacy.js';
-import { fronts, frontOf, lineOf, foesOf } from './front.js';
+import { fronts, frontOf, foesOf } from './front.js';
+import { lineOf } from './line.js';
 
 const HOUR = TICKS_PER_HOUR;
 export const isAway = (w, p) => !!(p.host || p.trek || alive(w, p.ai.carriedBy)?.trek); // who has fled, or rides on the arm of someone who has
@@ -34,8 +35,8 @@ export function refugeHour(w, bus) {
     const L = lineOf(w, f, 'd');
     for (const b of w.state.bands) {
       if (!b.settled || (b.kingdom !== f.a && b.kingdom !== f.d)) continue;
-      if (b.id !== f.to && (f.state === 'muster' || Math.hypot(b.campX - L.x, b.campY - L.y) > (b.reach || 8) + CONFIG.DANGER_RADIUS)) continue;
-      b.alarm ||= { since: w.tick, own: true }; b.alarm.last = w.tick; b.alarm.f = f.id; if (b.kingdom === f.d && b.alarm.own) { b.alarm.own = false; b.alarm.since = w.tick; } // own: only their own army before the town, nobody marching on it
+      const far = Math.hypot(b.campX - L.x, b.campY - L.y) - (b.reach || 8); if (b.id !== f.to && (f.state === 'muster' || far > CONFIG.DANGER_RADIUS)) continue;
+      b.alarm ||= { since: w.tick, own: true }; b.alarm.last = w.tick; b.alarm.f = f.id; if (b.alarm.own && (b.kingdom === f.d || far < 0)) { b.alarm.own = false; b.alarm.since = w.tick; } // own: only their own army before the town, nobody marching on it, and no line through its streets
     }
   }
   for (const b of w.state.bands) {
@@ -132,21 +133,21 @@ function keep(w, b, bus) {
 // Off to live in another town for good, along a way that leads there.
 export function moveTo(w, p, band, way) { joinBand(w, p, band); p.host = 0; p.trek = 0; p.homeId = null; p.ai.task = null; p.ai.path = null; if (way && p.age >= CONFIG.TODDLER_UNTIL) { p.move = { way, end: way.length - 1 }; p.inventory.food = Math.max(p.inventory.food, CONFIG.TRAVEL_KCAL); } } // with bread for the road
 // The town is lost (kingdoms.js): whoever got out stays with those who took them in; those still on the road walk on.
-// A camp becomes a band of its own, which settles there: a new town of the same country (found in kingdoms.js).
+// A village cannot feed a city, though: the households there is no room for go home, to live under the new rulers. A
+// camp becomes a band of its own, which settles there: a new town of the same country (found in kingdoms.js).
 export function lost(w, b, old) {
   const R = b.refuge, host = R && townById(w, R.to);
   if (host) host.store += R.cart; // what is still on the carts gets there with them
-  if (host) for (const p of away(w, b)) { moveTo(w, p, host, p.host ? null : R.way); addLog(w, p, 'lost_home', { town: b.name, to: host.name }); }
+  const list = host ? away(w, b) : [], room = host?.fled ? 1e9 : Math.max(CONFIG.REFUGE_STAY, host?.members.length || 0), back = R?.way?.slice().reverse();
+  for (const p of list) if (!back || hash01(headOf(w, p), w.tick, 11) * list.length < room) { moveTo(w, p, host, p.host ? null : R.way); addLog(w, p, 'lost_home', { town: b.name, to: host.name }); } else { moveTo(w, p, b, back); addLog(w, p, 'came_home', { town: b.name }); }
   if (host?.fled) { delete host.fled; if (old) host.sentBy = old.id; host.taken = w.tick; } // and nobody comes after them there for a while (SIEGE_REST_DAYS)
   delete b.refuge; delete b.alarm;
 }
 
 // ---------- one of them ----------
 // The households leave one after another over some hours, each together.
-function moment(w, p, since) {
-  const parent = p.age < 18 && (alive(w, p.motherId) || alive(w, p.fatherId)), q = parent || p, head = q.spouseId ? Math.min(q.id, q.spouseId) : q.id;
-  return since + Math.round(hash01(head, since, 7) * CONFIG.PACK_HOURS * HOUR);
-}
+const headOf = (w, p) => { const q = (p.age < 18 && (alive(w, p.motherId) || alive(w, p.fatherId))) || p; return q.spouseId ? Math.min(q.id, q.spouseId) : q.id; };
+const moment = (w, p, since) => since + Math.round(hash01(headOf(w, p), since, 7) * CONFIG.PACK_HOURS * HOUR);
 function setOut(w, p, home, way) {
   p.trek = way; p.host = 0; p.ai.task = null; p.ai.path = null; p.body.asleep = false; p.left = w.tick;
   if (way > 0) { unload(p, home); emote(p, 'fear'); }
@@ -196,15 +197,19 @@ export function inDanger(w, p, { x, y }) {
   return fronts(w).some((f) => { if ((f.a !== k && f.d !== k) || f.state === 'home' || f.state === 'muster') return false; const L = lineOf(w, f, 'd'); return Math.hypot(L.x - x, L.y - y) < CONFIG.DANGER_ZONE; });
 }
 // An enemy in sight, or a shell close by: away from it, unless they are safe behind a door. Hunger and thirst are
-// stronger in the end.
+// stronger in the end: with a battle going on for days, people go for bread and water between the shells.
 function scared(w, p, rng, home) {
-  let fx = 0, fy = 0, fd = CONFIG.FLEE_SIGHT;
-  for (const o of foesOf(w, home.kingdom)) { const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < fd) { fd = d; fx = o.x; fy = o.y; } }
+  let fx = 0, fy = 0, fd = CONFIG.FLEE_SIGHT; const foes = foesOf(w, home.kingdom), [x0, y0, x1, y1] = foes.box, hosts = p.host ? townById(w, p.host)?.kingdom : 0; // the men of those who took them in do them no harm, even when the two countries fall out
+  if (p.x > x0 - fd - 1 && p.x < x1 + fd + 1 && p.y > y0 - fd - 1 && p.y < y1 + fd + 1) for (const o of foes) { const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < fd && o.alive && o.soldier?.k !== hosts) { fd = d; fx = o.x; fy = o.y; } }
+  const need = p.body.thirst < 25 || p.body.hunger < 20; if (need && fd > 3) return false;
   for (const q of w.state.blasts || []) if (w.tick - q.t < HOUR * 2) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < fd && d < 7) { fd = d; fx = q.x; fy = q.y; } }
-  if (fd >= CONFIG.FLEE_SIGHT || (fd > 3 && (p.body.thirst < 20 || p.body.hunger < 15))) return false;
+  if (fd >= CONFIG.FLEE_SIGHT) return false;
   const ai = p.ai, s = w.size;
   p.mind.needs.safety = 0;
-  if (!p.trek && indoors(w, p) && fd > 1.5) { if (ai.task?.id === 'sleep' || ai.task?.id === 'hide') return false; ai.task = null; ai.path = null; return true; } // not a sound
+  if (!p.trek && indoors(w, p) && fd > 1.5) { // not a sound, and they live on what is in the house
+    if (need) { drink(p); if (home.store > 0) home.store -= eat(p, Math.min(home.store, tdee(p) * CONFIG.MEAL_SHARE)); }
+    if (ai.task?.id === 'sleep' || ai.task?.id === 'hide') return false; ai.task = null; ai.path = null; return true;
+  }
   p.run = w.tick + HOUR; p.body.asleep = false; ai.task = null;
   if (ai.path?.length && p.fled > w.tick) return true;
   if (!p.emote) emote(p, 'fear');

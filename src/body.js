@@ -327,6 +327,7 @@ function fertilityDay(w, p, rng, bus, age) {
   const band = bandOf(w, p);
   if (band && band.store < band.members.length * CONFIG.LEAN_STORE_DAYS * CONFIG.BAND_KCAL_PER_HEAD_DAY) c *= CONFIG.LEAN_TIMES_FERTILITY; // fewer babies while the store could not carry the band through a winter
   if (band?.settled && !p.homeId) c *= CONFIG.NO_HOME_FERTILITY; // couples wait for a roof: the builders set the pace of a town
+  if (band?.holds) c *= Math.max(CONFIG.FULL_TOWN_BIRTHS, 1 - band.members.length / band.holds); // a town grows to the size of its age (ages.js)
   c *= Math.max(0, 1 - w.people.length / CONFIG.PEOPLE_SOFT_CAP); // the world fills up slowly near the most people a laptop can run
   const pa = ageOf(w, partner);
   if (pa > 50) c *= Math.max(0.2, 1 - (pa - 50) * 0.03);

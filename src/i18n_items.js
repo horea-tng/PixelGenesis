@@ -33,7 +33,7 @@ export const ITEM_STRINGS = { en, ro };
 export const ITEM_NAMES = {
   en: {
     item: {
-      club: 'club', battle_axe: 'battle axe', spear: 'spear', bow: 'bow', sword: 'sword', mace: 'mace', halberd: 'halberd', crossbow: 'crossbow', musket: 'musket', pistol: 'pistol', rifle: 'rifle', machine_gun: 'machine gun', shield: 'shield',
+      club: 'club', battle_axe: 'battle axe', spear: 'spear', bow: 'bow', sword: 'sword', mace: 'mace', halberd: 'halberd', crossbow: 'crossbow', musket: 'musket', pistol: 'pistol', rifle: 'rifle', assault_rifle: 'assault rifle', machine_gun: 'machine gun', shield: 'shield',
       cap: 'fur cap', helmet: 'helmet', great_helm: 'great helm', shako: 'shako', steel_helmet: 'steel helmet', leather_armor: 'leather armour', cuirass: 'cuirass', mail: 'mail shirt', plate: 'plate armour', uniform: 'uniform', vest: 'bulletproof vest',
       boots: 'boots', ring: 'ring', amulet: 'amulet', watch: 'pocket watch', phone: 'phone', knife: 'knife', sickle: 'sickle', axe: 'axe', pick: 'pick', hoe: 'hoe', hammer: 'hammer', rod: 'fishing rod', satchel: 'herb satchel', toy: 'toy horse',
     },
@@ -44,7 +44,7 @@ export const ITEM_NAMES = {
   },
   ro: {
     item: {
-      club: 'bâtă', battle_axe: 'secure de luptă', spear: 'suliță', bow: 'arc', sword: 'sabie', mace: 'buzdugan', halberd: 'halebardă', crossbow: 'arbaletă', musket: 'muschetă', pistol: 'pistol', rifle: 'pușcă', machine_gun: 'mitralieră', shield: 'scut',
+      club: 'bâtă', battle_axe: 'secure de luptă', spear: 'suliță', bow: 'arc', sword: 'sabie', mace: 'buzdugan', halberd: 'halebardă', crossbow: 'arbaletă', musket: 'muschetă', pistol: 'pistol', rifle: 'pușcă', assault_rifle: 'pușcă de asalt', machine_gun: 'mitralieră', shield: 'scut',
       cap: 'căciulă de blană', helmet: 'coif', great_helm: 'coif de cavaler', shako: 'chipiu', steel_helmet: 'cască de oțel', leather_armor: 'armură de piele', cuirass: 'platoșă', mail: 'cămașă de zale', plate: 'armură de cavaler', uniform: 'uniformă', vest: 'vestă antiglonț',
       boots: 'cizme', ring: 'inel', amulet: 'amuletă', watch: 'ceas de buzunar', phone: 'telefon', knife: 'cuțit', sickle: 'seceră', axe: 'topor', pick: 'târnăcop', hoe: 'sapă', hammer: 'ciocan', rod: 'undiță', satchel: 'traistă cu leacuri', toy: 'căluț de jucărie',
     },

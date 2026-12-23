@@ -248,6 +248,7 @@ export const CONFIG = {
   TSUNAMI_CLIMB: 0.4, // height units above the sea a wave climbs per point of its strength (100 at first)
   TSUNAMI_TIRES: 2.6, // strength lost per tile of flat land: a dozen to thirty tiles inland, by the lie of the land
   TSUNAMI_SLOPE: 0.15, // ...and this much more per height unit above the sea
+  TSUNAMI_SHIPS: 0.4, // chance per step of the wave that a ship it meets at full strength goes down
   TSUNAMI_HOUSE: 0.3, // damage per tile of a house and step at full strength: near the shore all fall, further in the wooden ones
   TSUNAMI_DEADLY: 0.25, // chance to drown for whoever the full wave hits; the rest are swept inland
   TORNADO_TICKS: [600, 900], // a tornado lasts 30 to 45 seconds at 1x
@@ -490,7 +491,7 @@ export const CONFIG = {
   SETTLER_KCAL: 30000, // provisions each person placed by the player brings (about twelve days of food)
   SETTLER_WOOD: 8, // timber each of them brings
   SETTLER_GOODS: [8, 6, 3], // wood, stone and metal each colonist takes along from the store of the mother town, if it has as much
-  STAGE_PEOPLE: [0, 0, 12, 35, 90, 200, 350], // people a camp, hamlet, village, town, city, great city and metropolis need
+  STAGE_PEOPLE: [0, 0, 12, 35, 90, 150, 230], // people a camp, hamlet, village, town, city, great city and metropolis need
   HAMLET_HOMES: 3, // homes that turn a camp into a hamlet
   PLAN_HOURS: 2, // a town plans new sites every this many hours
   TOWN_PLANS_AT_ONCE: 3, // most sites one planning round starts
@@ -502,7 +503,8 @@ export const CONFIG = {
   BUILD_PACE: 5, // building work done per hour, times the hours in the building table
   REBUILD_SHARE: 0.5, // rebuilding a home where it stands takes this share of building it anew
   RENOVATE_SHARE: 0.22, // ...and doing it up in the style of a new age this share
-  PAVE_DAYS: 4, // days it takes a town to repave its streets in a new age
+  RENEW_DAYS: 24, // a new age spreads through a town from the plaza outward: the furthest home gets its turn after this many days (12 minutes at normal speed)
+  PAVE_DAYS: 24, // days it takes a town to repave its streets in a new age
   BUILDER_SHARE: 0.12, // share of a town's adults who are builders by trade
   SITE_SPREAD: 14, // workers pick different sites: a random detour of up to this many tiles
   PLAZA_RADIUS: 3.2, // tiles of open square around the town's fire
@@ -514,30 +516,39 @@ export const CONFIG = {
   ROAD_LINK_REACH: 90, // towns of one kingdom this close are joined by a road
   ROAD_LINK_DAYS: 4, // days between two such roads from one town
   TOWN_PEOPLE_PER_FIELD: 4, // the planner keeps one 3x3 field per this many people
-  COLONY_FROM: 60, // a town of this many people starts to send colonists
-  COLONY_DAYS: 12, // days between two groups of colonists from one town
+  TOWN_HOLDS: [30, 44, 60, 80, 105, 135, 175, 225, 280], // people the biggest town of a country has room for in each age: the fuller it is, the fewer are born
+  TOWN_RANK: 0.5, // ...and the next ones less, by this power of their rank (the second 0.71 of it, the fourth half), but never less than a village of the stone age
+  FULL_TOWN_BIRTHS: 0.03, // ...but a woman never conceives less often than this share of the usual: about as many children as people who die
+  COLONY_FROM: 0.75, // a town this full starts to send colonists
+  COLONY_DAYS: 36, // days between two groups of colonists from one town
+  TOWNS_MAX: 18, // with this many towns in the world only countries with a single one still found more: the rest of the people it can hold is left for the cities of later ages
   COLONY_PEOPLE: 10, // people in such a group
   COLONY_RADIUS: 80, // they look for land this far from home
   COLONY_FLAG_RADIUS: 14, // settlers look for a place this close to an explorer's flag
+  COAST_PULL: 1.6, // land by the sea counts for this many times as much to settlers: they want a harbour
+  DOCK_RANGE: 26, // tiles from the town's houses a dock on the open sea may lie; one on a pond 16
+  DOCK_SEA: 24, // tiles further they go for the open sea than for a pond
   COLONY_GAP: 42, // and at least this far from every other town
   COLONY_FROST: 0.25, // land counts for this much less per degree its winter nights are too cold for people by a fire
   COLONY_FROST_MAX: 10, // ...and nobody settles where they are this many degrees too cold: a hut and warm clothes make up for that much, not for more
   TRAVEL_KCAL: 5000, // food each of them carries for the road, two days of it
   TOWN_SKIP_DAYS: 10, // a mine or dock with no rock or shore close by, or a home with no room to grow, is tried again after this many days
-  KNOW_TOWN_SHARE: 0.4, // the biggest town of a kingdom counts in full for its knowledge, every other one this much
+  ERA_PACE: 1, // how fast the ages go by: 1 is WorldBox's pace, where one lasts 35 to 55 minutes at normal speed, 45 on average (a day here is half a minute); the checks run a faster one (tests_land.js)
+  ERA_DAYS: 84, // the fewest days an age takes, 42 minutes at normal speed: a country learns at most this part of what the next one needs in a day
+  KNOW_TOWN_SHARE: 0.15, // the biggest town of a kingdom counts in full for its knowledge, every other one this much
   KNOW_CATCH_UP: 0.7, // a kingdom learns this much faster for every age it is behind the foremost
-  KNOW_SPREADS: 0.06, // ...and picks up this share of what its next age takes each day, for every age it is behind
+  KNOW_SPREADS: 0.008, // ...and picks up this share of what its next age takes each day, for every age it is behind
   UPTAKE: 0.9, // share of homes, and of arms and tools, that must be of the current age before the next one begins
   UPTAKE_GIVES: 0.05, // ...a little less for each day a kingdom has been ripe for it
   ORE_WAIT_DAYS: 7, // days a kingdom without the ore of the next age waits until traders bring the first of it
-  ERA_STEP_DAYS: 3, // the least time between two ages
-  CLOTHES_DAYS: 4, // days until the last person has the clothes of a new age
+  STAGE_WAIT_DAYS: 60, // ...and one without a town as big as the next age wants, before it begins without it: an island may never feed a city
+  ERA_STEP_DAYS: 16, // days a town that is behind its country takes for each age it has to catch up
+  CLOTHES_DAYS: 24, // days until the last person has the clothes of a new age
   KNOW_PER_PERSON_DAY: 3, // knowledge points each townsperson adds per game day (schools, libraries and universities add more)
-  ERA_KNOW: [230, 640, 1500, 3500, 7300, 15500, 31000, 52000], // knowledge a kingdom needs to enter bronze, iron, classical, medieval, renaissance, industrial, modern and contemporary
+  ERA_KNOW: [6700, 24000, 54000, 103000, 175000, 272000, 394000, 554000], // knowledge a kingdom needs to enter bronze, iron, classical, medieval, renaissance, industrial, modern and contemporary
   ERA_FARM_MUL: 0.35, // each era adds this share to field harvests (plough, crop rotation, machines, fertiliser)
   ERA_BUILD_MUL: 0.15, // each era adds this share to building speed (tools, cranes, machines)
   MILL_BONUS: 0.15, // each windmill (two at most) adds this share to every harvest
-  DOCK_KCAL_DAY: 20000, // fish a dock lands per game day (feeds about eight people)
   FIELD_KCAL: 90000, // kcal a ripe 3x3 field gives at harvest; a warm year brings three or four harvests
   CROP_GROW_DAYS: 4, // good growing days a crop needs to ripen, so you see fields go from green to gold
   CROP_MIN_C: 6, // day temperature under which crops do not grow
@@ -557,6 +568,10 @@ export const CONFIG = {
   ORE_PER_PERSON: 3, // a town keeps this much of each ore of its age per person
   MINE_RADIUS: 34, // tiles around the plaza a town's miners go to
   MINE_NEAR: 10, // a rock this many tiles away is worth half as much as one at the door
+  MINE_DOOR: 6, // rocks in a town and up to this many tiles outside it are picked up whatever lies in store
+  MINE_DOOR_WISH: 0.6, // ...with this much more zeal than the same rock far away
+  MINE_RUSH: 0.35, // share of the adults who go to the rocks at most when a heap of them lies there
+  MINE_RUSH_DAYS: 3, // ...as many as it takes to bring it in within about this many days
   MINE_SCORE: 30, // how much a miner wants to go to the rocks when the town has none of what they hold
   MINE_HOURS: 6, // hours of one mining shift
   MINE_UNITS_PER_HOUR: 1.4, // units a miner breaks off per hour with a stone pick: a small rock lasts one man a day or two
@@ -580,14 +595,12 @@ export const CONFIG = {
   SMELT_UNITS: 10, // ore a smith turns into metal in one shift
   SMELT_FACTORY: 24, // ...and a factory hand
   SMELT_COAL: 0.2, // coal that takes per unit from the industrial age on
-  TRADE_UNITS: 6, // of what the town lacks most, a merchant's shift brings this much
-  CRAFT_UNITS: 2.5, // ...and the work of a craftsman or factory hand is traded for this much
+  CRAFT_UNITS: 2.5, // wares a craftsman or factory hand makes in a shift out of a unit of timber or metal that lies idle; half as many without
   STUDY_SHIFT: 4, // knowledge a teacher or a clerk adds in one shift
   SERVE_HOURS: 5, // hours of a shift in one of the town's buildings
   SERVE_SCORE: 24, // how much somebody with such a post wants to be there: more than building, less than what cannot wait
   FIELDS_PER_FARMER: 3, // fields one farmer sees to
   FIELDS_PER_TRACTOR: 5, // ...and with the machines of the industrial age
-  SHARE_FROM: 0.35, // a town that has this share of what it wants helps out another of its kingdom that has less than half as much
   MINE_BUILD: 3, // how much more a town wants the stone and metal it lacks to build with than ore for its smiths
   MINE_SURFACE: 0.4, // a town with a mine leaves alone the rocks it wants less than this share of what it wants most, and digs below instead
   MINE_IDLE: 0.15, // miners keep at the rocks with this much zeal when the store is full
@@ -721,6 +734,7 @@ export const CONFIG = {
   FISH_REGROWTH: 0.08, // logistic regrowth of fish stocks per day
   RAT_STORE_PER_PERSON: 3000, // rats find camps whose store holds more than this per person
   RAT_STORE_PER_RAT: 10000, // camp rats breed only while the store holds this much food for each rat already there
+  RATS_PER_PERSON: 0.5, // ...and there are at most this many for everybody living there: with the full granaries of a long history one town had bred five thousand
   RAT_ARRIVAL_CHANCE: 0.05, // daily chance that rats move into such a camp
   SEED_GRAZER_SHARE: 0.12, // share of the plant growth on its land that the groups of one grazing species placed at world creation eat
   SEED_PREDATOR_SHARE: 0.012, // the same for hunters (prey turn plants into meat with about a tenth efficiency)
@@ -814,65 +828,104 @@ export const CONFIG = {
   WAR_MIN_PEOPLE: 30, // a kingdom smaller than this does not go to war
   WAR_CHANCE_PER_DAY: 0.1, // chance a day that a country strikes one it hates with all its heart and matches in strength
   WAR_BORDER_FULL: 25, // border tiles at which that chance is full
-  WAR_MIN_DAYS: 8, // a war lasts at least this many days (a third of a year; history runs fast, Decision 2026-12-22)
+  WAR_MIN_DAYS: 12, // a war lasts at least this many days (half a year: long enough for a battle and the answer to it)
   PEACE_CHANCE_PER_DAY: 0.08, // chance a day after that it ends in peace
   TRUCE_DAYS: 16, // days of peace before the same pair can fight again
   ARMY_MIN_AGE: 16, // youngest man who can be drafted
-  ARMY_MAX_AGE: 45, // oldest
-  ARMY_SHARE: 0.3, // share of a town's people drafted in a war, nearly all men who can fight; one in four of them guards home
+  ARMY_MAX_AGE: 55, // oldest
+  LEVY: { conquer: 0.95, expand: 0.9, balanced: 0.9, build: 0.85, peace: 0.75 }, // share of the men who can fight that every town of a country at war sends to the army, by what its ruler is after: twice the men, twice the army
   ARMY_RATION_DAYS: 2, // days of food a soldier at the front carries from his town's store
   ARMY_REACH: 90, // a town marches only on enemy towns this close
   ARMY_SIGHT: 7, // tiles a soldier sees enemies at
-  LEVY_SHARE: 0.4, // ...and this share of a town the enemy is marching on (every man who can fight)
-  FRONT_MAX: 70, // most men one side brings to one front, so the battle can be read and the game stays smooth
+  LEVY_HOME: 0.97, // ...and this share in a town the enemy is marching on
+  HELP_REACH: 340, // towns this far from a front still send their men to it
+  FRONT_MAX: 400, // most men one side brings to one front: more than any country has, only there so the game stays smooth
+  AGE_EDGE: 0.45, // what every age of better arms adds to the strength of an army in the eyes of the generals
   FRONTS_PER_WAR: 2, // most fronts of one war at once; the second only between countries of three towns and more
-  FRONT_REST_HOURS: 30, // hours after a battle before the next army gathers
-  ATTACK_MIN: 6, // fewer men than this do not march
+  SECOND_ARMY: 40, // ...and only with this many men to spare: better one big army than two small ones
+  RELIEF_UNDER: 0.7, // defenders to each attacker under which a country calls off its own attacks elsewhere and brings the men home
+  AWAY_COUNTS: 0.6, // what soldiers of the enemy who fight elsewhere count for with those who mean to attack him: they will come back
+  FRONT_REST_HOURS: 24, // hours after a battle before the next army gathers
+  ATTACK_MIN: 8, // fewer men than this do not march
   WAY_CAP: 40000, // tiles searched for the way of an army or of a town that flees; everyone walks along the one that is found
   MUSTER_HOURS: 12, // hours an army gathers outside its town at least
   MUSTER_MAX: 30, // ...and at most, for those who come from other towns
-  SIEGE_GAP: 5, // a general who starves a town out keeps his men this much further from its arrows
-  ATTACK_ODDS: 0.5, // an army weaker than this next to the one before it does not march: the other side comes
+  ATTACK_ODDS: 0.65, // an army weaker than this next to the one before it does not march: the other side comes
   MARCH_PACE: 0.12, // tiles per tick an army moves on the march; whoever falls behind walks faster and catches up
-  LINE_WIDE: 40, // widest line, in tiles
+  LINE_WIDE: 72, // widest line, in tiles
+  LINE_ROUND: 1.75, // how far round a town a line can bend, in radians to each side: a little more than half way
+  STRETCH: 8, // tiles of line that give way or hold together
+  BEND: 1.6, // tiles one of them can be ahead of the next before both are drawn along
+  FIELD_ODDS: 0.6, // an army at least this strong next to the attackers meets them in the open...
+  FIELD_DEEP: 20, // ...this many tiles before the first houses at most
+  STREET_GAP: 6, // tiles between two lines that shoot at each other among houses
+  FIRE_PUSH: 0.3, // share of that by which a line already gives way under fire alone, before anybody goes over
+  PUSH: 1.7, // tiles an hour a stretch of the line gives way when there is hardly anybody left to hold it, less the better the two sides are matched
+  WOUND_PUSH: 2.2, // what one wound dealt there in the last hours weighs in that, next to one man standing there
+  EDGE_HOLDS: 1.35, // what a man is worth who defends the first houses of his town, next to one in the open...
+  STREET_HOLDS: 1.5, // ...further in, street by street...
+  WALL_HOLDS: 3.4, // ...and on a town wall without a hole or a ladder
   LINE_REFORM_HOURS: 5, // the gaps the dead leave are closed this often
-  BARRAGE_HOURS: { assault: 12, flank: 14, siege: 34 }, // hours the lines fire at each other before the attackers go over, by the general's plan
-  CHARGE_HOURS: 9, // hours an assault lasts before it is called off
-  REGROUP_HOURS: 7, // hours the attackers catch their breath after one that failed
-  CHARGES: 4, // assaults on one line before an army gives up
+  BARRAGE_HOURS: { assault: 10, flank: 12, siege: 26 }, // hours the lines fire at each other before the attackers go over, by the general's plan
+  CHARGE_HOURS: 14, // hours an assault lasts before it is called off
+  STUCK_HOURS: 5, // ...or when it has not gained a step for this long
+  WAVE_HOURS: 2.4, // hours between two waves out of the trenches
+  VOLLEY_HOURS: 5, // hours a line of musketeers fires from close by before it goes in with the bayonet
+  REGROUP_HOURS: 8, // hours both sides catch their breath after one
+  THROWN_BACK: 14, // tiles a counter-attack must drive the attackers back before they give up
+  WITHDRAW_HOURS: 9, // hours a beaten army falls back step by step, before it turns and marches home
   TAKE_HOURS: 26, // hours an army tries to hold the plaza of a town whose last line is broken
-  FALL_BACK: 32, // a new line further back than this is reached on the march, a nearer one side by side
   RUN: 1.4, // people run this much faster than they walk: in an assault, and from one
+  BACKWARDS: 0.7, // ...and walk this much slower when they give ground with their faces to the enemy
+  RIDERS_STAY: 1.6, // hours horsemen fight on where they broke in
+  RIDERS_REST: 3, // hours they rest their horses before the next charge
+  HORSE_SHOCK: 2.2, // weight of the first blow of a horseman at full gallop
   MORALE_START: 72, // courage of an army when it sets out, 0 to 100; the general adds up to 20
   MORALE_DEAD: 2, // losing a man costs a side this many times his share of the army
   MORALE_REST: 1.6, // courage won back per hour in the line
-  MORALE_LOST: 1.6, // ...but never above 96 less this for every man in a hundred who has fallen or left the line wounded
-  MORALE_BREAK: 38, // under this a line is given up, or an assault called off
-  MORALE_ROUT: 18, // under this an army turns and goes home
-  HURT_HEALTH: 66, // a soldier in worse health than this leaves the line and walks home to heal: one bad wound is enough
+  WEARY_DAYS: 5, // days of fighting an army stands without growing tired of it...
+  WEARY: 0.012, // ...and the courage it loses per hour for every hour beyond; those who defend their homes half as much
+  MORALE_LOST: 1.4, // ...but never above 96 less this for every man in a hundred who has fallen, left the line wounded or run
+  MORALE_BREAK: 38, // under this an assault is called off, and single men begin to run
+  MORALE_ROUT: 18, // under this an army gives up the battle and falls back
+  DESERT: 0.05, // chance an hour that a man makes off when his side has no courage left at all
+  SHY_DAYS: 3, // days before someone who made off can be sent into a line again
+  HURT_HEALTH: 50, // a soldier in worse health than this leaves the line and walks home to heal
+  REST_HEALTH: 72, // ...and one in worse health than this stands in the rear ranks
   DIG_HOURS: 4, // hours a man stands in the line before he has dug himself in
-  COVER: 0.3, // share of the shots that still hit a man who has dug in, or stands on the wall
+  COVER: { wall: 0.35, barricade: 0.5, stakes: 0.85, gabion: 0.5, trench: 0.3, sandbag: 0.42, hid: 0.6 }, // share of the shots that still hit a man behind it
+  LADDER_FALLS: 0.08, // chance an hour that a ladder against a wall is pushed down
   WORK_DAYS: 7, // days until a trench, a row of stakes or a sandbag wall is overgrown
-  WORKS_MAX: 420, // most of them on the map
+  WORKS_MAX: 700, // most of them on the map
   SCAR_DAYS: 5, // days a crater or a heap of rubble can be seen
   SCARS_MAX: 260, // most of them
   BODY_HOURS: 20, // hours the fallen lie on the field before they are buried
   FRONT_REACH: 1.35, // a line shoots at the line across from it from this much further than a hunter at his prey
-  SHOT_AIM: 0.34, // chance a shot at that distance hits, next to a blow with the sword
+  SHOT_AIM: 0.12, // chance a bullet at that distance hits, next to a blow with the sword...
+  BOW_AIM: 0.36, // ...and an arrow or a bolt, which wounds less
   POINT_BLANK: 2.4, // ...times this at two steps
-  BATTLE_HIT: 0.3, // chance an hour that a soldier wounds the enemy he is fighting hand to hand
-  BATTLE_KILL: 0.1, // chance a wound kills outright, times the weight of the blow; most who are hit walk home
-  BATTLE_KILL_MOST: 0.2, // ...but never more than this
-  ENGINE_PER: 5, // men to each catapult, cannon or tank of an attacking army
-  ENGINE_GUARD: 8, // ...and of a defending one
-  ENGINES_MAX: 6, // most of them on one side
+  IN_THE_OPEN: 1.5, // a bullet finds someone who comes running over open ground this much more often than one who stands in his line
+  BATTLE_HIT: 0.07, // chance an hour that a soldier wounds the enemy he is fighting hand to hand
+  BATTLE_KILL: 0.07, // chance a wound kills outright, times the weight of the blow; most who are hit walk home
+  BATTLE_KILL_MOST: 0.14, // ...but never more than this
+  ENGINE_PER: 10, // men to each catapult, cannon or tank of an attacking army
+  ENGINE_GUARD: 14, // ...and of a defending one
+  ENGINES_MAX: 16, // most of them on one side
+  AIR_MAX: 12, // most aircraft of one kind on one side
+  FALL_TICKS: 34, // ticks from the moment one is hit until it strikes the ground
+  FLY_HIGH: 34, // pixels they fly above their shadow
+  AGE_HITS: 0.7, // how much more often arms hit for every age they are ahead of those of the enemy; the older ones hit less, half as much
+  KEEP_AWAY: 4, // tiles at which men with guns stop before men with swords and spears
+  BLAST_HIT: 0.22, // chance that somebody standing where a stone, a ball or a shell comes down is hurt by it
   GUN_SPREAD: 0.25, // tiles a shot of theirs lands beside its aim...
   GUN_SPREAD_TILE: 0.035, // ...and this much more for each tile of the way
   ENGINE_PACE: 0.8, // an army that pulls them marches this much slower
   TOWER_REACH: 9, // tiles from which the watchtowers and the castle of a town shoot at an enemy
   TOWER_TICKS: 45, // ticks between two of their shots
-  BLOW_HOUSE: 0.012, // what a blow or a shell of weight 1 does to a building, next to 1, which fells a wooden house (damage in town.js)
-  TORCH_CHANCE: 0.05, // chance per blow that a soldier with no enemy near sets the enemy house beside him on fire
+  BLOW_HOUSE: 0.0022, // what a blow or a shell of weight 1 does to a building, next to 1, which fells a wooden house (damage in town.js)
+  AIM_HOUSES: 0.35, // share of the shots of besieging guns that are meant for the houses, not for the line before them
+  SHELL_FIRE: 0.2, // how often what sets fires (ENGINES, fire) does so when it hits a house: battles go on for days, and something of the town must be left
+  TORCH_CHANCE: 0.12, // chance per blow that a soldier with no enemy near sets the enemy house beside him on fire
   WALL_STANDS: 70, // what a piece of town wall stands
   SIEGE_RADIUS: 8, // the plaza area that must be held
   SIEGE_MIN_SOLDIERS: 3, // attackers needed to hold it
@@ -891,6 +944,7 @@ export const CONFIG = {
   REFUGE_FAR: 34, // a town at least this far from the fighting is safe
   REFUGE_ROAD: 9, // tiles they keep away from the road the enemy comes by
   REFUGE_SHY: -25, // a country that thinks less of theirs than this does not let them in
+  REFUGE_STAY: 25, // people any town can take in for good when theirs is lost; a bigger town takes as many as it has itself, the others go home
   FLEE_SIGHT: 8, // tiles at which people run from an enemy soldier, or from where a shell came down
   CAMP_OUT: [40, 28], // tiles from their town where those go whom no town will have
   CAMP_OUT_GAP: 20, // and at least this far from every other place
@@ -922,6 +976,64 @@ export const CONFIG = {
   HUNT_ARMS: 0.25, // a weapon as good as a stone spear adds this share to a hunter's odds, the best twice as much
   HUNT_SHOT_RANGE: 5, // tiles from which a hunter shoots with a bow or a gun
   SHOT_TICKS: 7, // ticks an arrow or a bullet is seen in flight
+  // ---- Trade (sections 13, 17-19) ----
+  PRICE_SWING: 0.5, // how a price follows need: (wanted / there is) to this power
+  PRICE_LOW: 0.4, // the least a thing sells for, as a share of its worth
+  PRICE_HIGH: 3, // ...and the most
+  TRADE_KEEP: 0.7, // of what it wants of something a town keeps this share for itself, the rest may be sold
+  TRADE_KEEP_OWN: 0.35, // ...and this share when it helps out another town of its own country
+  TRADE_MARGIN: 1.25, // goods travel only to where they are worth this many times as much
+  TRADE_WORTH: 8, // gold a voyage must be good for, or nobody sets out
+  DEAL_GOLD: 40, // gold a town spends on one bargain at most
+  DEAL_SHARE: 0.06, // ...and this share of what it has
+  TRADE_AT_HOME: 0.6, // a bargain with a town of one's own country counts this much: they share a good deal anyway
+  TRADE_REFUSED: -45, // countries that think less of each other than this do not trade
+  TRADE_TEACHES: 0.0015, // share of the knowledge of an age a bargain with a more advanced country brings the other
+  TRADE_FADES: 0.93, // share of the trade between two countries still felt a day later
+  TRADE_PER_POINT: 45, // gold's worth of recent trade that make two countries think one point better of each other
+  TRADE_FRIENDS: 18, // points at most
+  EMBARGO_MOOD: 14, // what an embargo costs in friendship, and a trade agreement brings
+  FOOD_KEEP_DAYS: 14, // days of food a town wants in its granary
+  FOOD_KEEP_WINTER: 1.7, // ...this many times as many in autumn and winter
+  WARES_PER_PERSON: 0.5, // pots, cloth, tools, furniture and later radios a town wants in its market, per person
+  WARES_MAX: 3, // ...and the most its craftsmen make for the storehouse
+  GEMS_PER_PERSON: 0.1, // gems its jewellers want
+  MARKET_WARES: 3, // wares sold in a merchant's shift at the market, at most
+  MARKET_SHARE: 0.08, // ...and no more than this share of what lies there
+  TAX: 0.06, // share of the gold in people's pockets that comes back to the treasury in a day
+  RICH_GOLD: 12, // gold per person at which a town is as rich as makes a difference; miners look for gold until there is this much
+  RICH_TASTE: 3, // a rich town wants this many times more wares, silver and gems
+  RICH_PAYS: 0.5, // ...pays this share more for everything, so goods flow to it
+  RICH_REACH: 0.6, // ...and merchants come this share further to it
+  RICH_GROWS: 5, // ...and grows by newcomers to this many times more people, faster, as far as its age has room for them: half more than in a poor town (TOWN_HOLDS)
+  WAGE: 0.4, // gold a builder is paid per hour by a town that can
+  WAGE_FROM: 3, // gold per person the treasury keeps back
+  WAGE_WORK: 1.35, // how much faster paid builders work
+  ICE_STOPS: 40, // ice thicker than this holds ships with sails and oars
+  ICE_BREAKS: 45, // ...and this much more is broken by steamers, twice as much by freighters
+  LANE_COLD: 1, // seas colder than this on average freeze in winter: ships rather go round
+  LANE_NODES: 90000, // tiles looked at for a way over the sea or land, at most
+  LANES_AN_HOUR: 2, // ways searched for in an hour of the game
+  LANE_AGAIN_DAYS: 6, // where there was no way they look again after this many days
+  PORT_TICKS: 60, // ticks a ship rests between two voyages
+  LOAD_TICKS: 45, // ticks it takes to load
+  DEAL_TICKS: 70, // ticks in the other port
+  FISH_TICKS: 80, // ticks a boat fishes
+  FISH_REACH: 9, // tiles it goes out, and a little more
+  CATCH_KCAL: 9000, // what it brings home: two or three trips a day feed about eight people
+  PIER_CATCH: 0.35, // share of a catch that is caught from the pier when no boat can go out
+  HELD_TICKS: 120, // ticks a ship waits when something is in the way before it looks for another
+  HELD_MAX: 90, // times it waits before the ice has crushed it: longer than any winter but in the far north
+  SINK_TICKS: 90, // ticks one sees it go down
+  ROUTE_SHOWS_DAYS: 10, // days a trade route stays on the map after the last ship went that way
+  SHIP_DOT_SCALE: 2.2, // under this many screen px per tile a ship is a small square in its country's colour
+  STORM_SINKS: 0.02, // chance per hour in a storm that a raft goes down; the better the ship, the less
+  PRIZE_RANGE: 2.6, // tiles at which enemies at sea come to blows, and soldiers stop a cart
+  IDLE_SOLD: 60, // times a merchantman finds nowhere to go before it is broken up, if there is no other port on its water
+  TWO_SHIPS_STAGE: 4, // from a city on every dock has two merchantmen
+  CARTS_MAX: 3, // carts of a town at most
+  SHIP_SALVAGE: 0.4, // share of its timber and metal one gets back from an old ship
+  DEALS_KEPT: 6, // bargains a town remembers for its window
   TERRITORY_FILL_ALPHA: 0.5, // how strongly a kingdom's land is washed in its colour
   TERRITORY_NEAR_ALPHA: 0.12, // ...and close up, where the grass, roads and houses matter more
   TERRITORY_REDRAW_MS: 350, // the drawn borders follow the land at most this often

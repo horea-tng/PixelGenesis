@@ -10,6 +10,7 @@ import { alive, ageOf, addLog } from './entities.js';
 import { addMoodlet } from './mind.js';
 import { skill } from './skills.js';
 import { GOODS, gain } from './materials.js';
+import { rich } from './trade.js';
 import { townDay, hasGranary, dropRoads, buildingsOf, poorSoil, townById } from './town.js';
 import { nightTemp } from './climate.js';
 import { walkable, findPath } from './path.js';
@@ -123,6 +124,12 @@ export function findWaterNear(w, x, y, maxR) {
   return null;
 }
 
+// Is the sea a short way off? Whoever settles for good likes a harbour (trade.js).
+function nearSea(w, x, y) {
+  for (let q = 0; q < 24; q++) { const a = (q % 12) * 0.5236, r = q < 12 ? 7 : 13, xx = Math.round(x + Math.cos(a) * r), yy = Math.round(y + Math.sin(a) * r); if (xx >= 0 && yy >= 0 && xx < w.size && yy < w.size && w.tiles.waterType[yy * w.size + xx] === WATER.SALT) return true; }
+  return false;
+}
+
 // A camp spot: walkable land near fresh water with the most food around (section 12: settlements
 // start by water). Samples candidates in a radius.
 export function chooseCamp(w, x, y, radius, rng, self = null, gap = 0) {
@@ -145,7 +152,7 @@ export function chooseCamp(w, x, y, radius, rng, self = null, gap = 0) {
     // land another band already forages feeds fewer: camps spread out instead of crowding the best spot
     let crowd = 0;
     for (const b of w.state.bands || []) { if (b === self) continue; const d = Math.hypot(b.campX - cx, b.campY - cy); if (d < CONFIG.FORAGE_RADIUS * 2) crowd += 1 - d / (CONFIG.FORAGE_RADIUS * 2); }
-    const score = food / (1 + crowd) / (1 + frost * CONFIG.COLONY_FROST) - Math.hypot(cx - x, cy - y) * 2 - Math.max(0, -w.tiles.temperature[i]) * 20;
+    const score = food * (gap && nearSea(w, cx, cy) ? CONFIG.COAST_PULL : 1) / (1 + crowd) / (1 + frost * CONFIG.COLONY_FROST) - Math.hypot(cx - x, cy - y) * 2 - Math.max(0, -w.tiles.temperature[i]) * 20;
     if (score > bestScore) { bestScore = score; best = [cx, cy]; }
   }
   return best;
@@ -193,8 +200,9 @@ export function bandDay(w, band, rng, bus) {
   }
   if (band.settled) { if (!band.alarm && !band.refuge) colony(w, band, members, rng, bus); }
   else if (members.length > CONFIG.BAND_SPLIT_SIZE && !band.sentBy) splitBand(w, band, members, Math.floor(members.length / 2), rng, bus);
-  // word of a young town spreads: wanderers come to live there, as long as it can feed them
-  band.wantsStranger = !band.alarm && !band.refuge && rng.chance(band.settled ? CONFIG.NEWCOMER_CHANCE : CONFIG.STRANGER_CHANCE) && members.length < CONFIG.NEWCOMERS_UNTIL && (!band.settled || band.store > members.length * CONFIG.BAND_KCAL_PER_HEAD_DAY * CONFIG.NEWCOMER_FOOD_DAYS * poorSoil(band) * (season === 3 || season === 0 ? 2 : 1)); // before the winter, and on poor soil, the store must hold more
+  // word of a young town spreads: wanderers come to live there, as long as it can feed them and has room for them in its age: a rich one up to half more than the others
+  const gold = band.settled ? rich(band) : 0; // gold draws people from everywhere
+  band.wantsStranger = !band.alarm && !band.refuge && rng.chance((band.settled ? CONFIG.NEWCOMER_CHANCE * (1 + gold) : CONFIG.STRANGER_CHANCE) * Math.max(0, 1 - w.people.length / CONFIG.PEOPLE_SOFT_CAP)) && members.length < Math.min(CONFIG.NEWCOMERS_UNTIL * (1 + CONFIG.RICH_GROWS * gold), (band.holds ?? Infinity) * CONFIG.COLONY_FROM * (1 + gold)) && (!band.settled || band.store > members.length * CONFIG.BAND_KCAL_PER_HEAD_DAY * CONFIG.NEWCOMER_FOOD_DAYS * poorSoil(band) * (season === 3 || season === 0 ? 2 : 1)) ? 1 + Math.round(gold) : 0; // before the winter, and on poor soil, the store must hold more
   townDay(w, band, members, rng, bus);
 }
 
@@ -211,7 +219,8 @@ export function moveCamp(w, band, spot, bus) {
 // mother town keeps growing.
 function colony(w, band, members, rng, bus) {
   const out = w.state.kingdoms?.find((k) => k.id === band.kingdom)?.policy === 'expand' ? 0.6 : 1;
-  if (members.length < CONFIG.COLONY_FROM * out || w.tick - (band.lastColony ?? band.settled) < CONFIG.COLONY_DAYS * TICKS_PER_DAY * out) return;
+  if (w.state.bands.length >= CONFIG.TOWNS_MAX && w.state.bands.filter((b) => b.kingdom === band.kingdom).length > 1) return;
+  if (members.length < Math.max(CONFIG.COLONY_PEOPLE * 2, CONFIG.COLONY_FROM * (band.holds ?? Infinity) * out) || w.tick - (band.lastColony ?? band.settled) < CONFIG.COLONY_DAYS * TICKS_PER_DAY * out * Math.min(1, band.holds / members.length)) return; // sooner from a town with more people than it has room for
   if (dateOf(w.tick).season % 3 === 0) return; // they set out in spring or summer, in time for a harvest of their own before winter
   band.lastColony = w.tick;
   // rather where an explorer of theirs has planted a flag: they know the place

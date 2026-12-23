@@ -20,6 +20,7 @@ import { Sky } from './sky.js';
 import { addPeople } from './sprites.js';
 import { addTowns, drawNameplates, paintGround } from './sprites_town.js';
 import { reckon, addWar, drawArmies } from './war_art.js';
+import { addShips, drawRoutes } from './ship_art.js';
 import { addAnimals } from './sprites_animals.js';
 import { treeLook, treeSprite, treeTones, plantSprite, charredTree, stamp, spriteCanvas } from './flora_art.js';
 import { drawSeeds } from './seeds.js';
@@ -82,7 +83,7 @@ export class Renderer {
     this.mini = minimapCanvas;
     this.miniCtx = minimapCanvas.getContext('2d');
     this.world = null;
-    this.mode = 'normal';
+    this.mode = this.shown = 'normal';
     this.chunks = new Map(); // key -> { canvas, dirty, used }: close up, with tree sprites
     this.chunksFar = new Map(); // zoomed out: flat tiles, forests as darker tiles (WorldBox)
     this.stats = { built: 0, cached: 0 };
@@ -104,7 +105,7 @@ export class Renderer {
   }
 
   setMode(mode) {
-    this.mode = mode;
+    this.shown = mode; this.mode = mode === 'trade' ? 'normal' : mode; // the trade routes lie over the map as it is
     this.chunks.clear(); this.chunksFar.clear();
     this.updateMinimap(0, 0, this.world.size - 1, this.world.size - 1);
   }
@@ -169,6 +170,7 @@ export class Renderer {
     drawSeeds(ctx, camera, now);
     const v = this.view(camera, now, tx0, ty0, tx1, ty1);
     v.tick = w.tick + clamp(part, 0, 1);
+    if (this.shown === 'trade') drawRoutes(v);
     this.drawScene(v);
     drawArmies(v, drawNameplates(v));
     if (this.mode === 'normal') this.sky.draw(ctx, camera, now, tx0, ty0, tx1, ty1);
@@ -191,7 +193,7 @@ export class Renderer {
     const X = axis((t) => camera.tileToScreen(t, 0)[0]), Y = axis((t) => camera.tileToScreen(0, t)[1]);
     return {
       w, ctx, scale, px: scale / TPX, now: c.now, part: Math.min(1, (now - (c.at || 0)) * CONFIG.TICKS_PER_SECOND / 1000 * Math.max(1, c.rate)), frame: c.frame, ease: 1 - Math.exp(-dt / 1000 * 16 * Math.max(1, c.rate)), x0, y0, x1, y1, far: scale < CONFIG.PERSON_DOT_SCALE, over: [],
-      person: this.selectedId, animal: this.selectedAnimalId, bands: new Map((w.state.bands || []).map((b) => [b.id, b])), eras: new Map((w.state.bands || []).map((b) => [b.id, b.era || 0])), capitals: new Set((w.state.kingdoms || []).map((k) => k.capital)),
+      person: this.selectedId, animal: this.selectedAnimalId, ship: this.selectedShip, bands: new Map((w.state.bands || []).map((b) => [b.id, b])), eras: new Map((w.state.bands || []).map((b) => [b.id, b.era || 0])), capitals: new Set((w.state.kingdoms || []).map((k) => k.capital)),
       at: (tx, ty) => camera.tileToScreen(tx, ty),
       blit: (cv, wx, wy, sx, sy, sw, sh) => { const x = X(wx), y = Y(wy); ctx.drawImage(cv, sx, sy, sw, sh, x, y, X(wx + sw) - x, Y(wy + sh) - y); },
       box: (wx, wy, bw, bh, color) => { const x = X(wx), y = Y(wy); ctx.fillStyle = color; ctx.fillRect(x, y, Math.max(1 / dpr, X(wx + bw) - x), Math.max(1 / dpr, Y(wy + bh) - y)); },
@@ -203,7 +205,7 @@ export class Renderer {
   // front of something is drawn again over it, and only that part, so nothing changes around it.
   drawScene(v) {
     const items = [];
-    reckon(v); addTowns(items, v); addWar(items, v); addAnimals(items, v); addPeople(items, v); if (this.mode === 'normal') addDisasters(items, v);
+    reckon(v); addTowns(items, v); addWar(items, v); addShips(items, v); addAnimals(items, v); addPeople(items, v); if (this.mode === 'normal') addDisasters(items, v);
     if (v.scale >= CONFIG.FLORA_MIN_SCALE && this.mode === 'normal') for (let k = items.length - 1; k >= 0; k--) if (items[k].x0 !== undefined && (v.scale >= CONFIG.GRAVE_MIN_SCALE || !items[k].a)) this.treesOver(items, items[k], v); // far out only houses
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.draw();

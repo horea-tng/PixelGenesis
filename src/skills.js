@@ -10,6 +10,7 @@ import { ceremony, bandOf } from './settlement.js';
 import { buildingsOf, homeOf, staffOf } from './town.js';
 import { missing } from './materials.js';
 import { daring } from './land.js';
+import { rush } from './mining.js';
 
 export const SKILL = Object.fromEntries(SKILLS.map((s, i) => [s, i]));
 export const skill = (p, id) => p.skills?.[SKILL[id]] ?? 0;
@@ -55,7 +56,7 @@ export function assignJobs(w, band, members) {
     const rock = (missing(band, 1) + missing(band, 2)) * CONFIG.ROCK_HOURS, hours = missing(band, 0) * CONFIG.WOOD_HOURS + rock;
     const hands = n * (era >= 6 ? CONFIG.HANDS_LATE : CONFIG.HANDS_SHARE) * Math.max(CONFIG.HANDS_IDLE, Math.min(1, hours / (n * CONFIG.HANDS_FULL))), cut = Math.round(hands * (hours ? 1 - rock / hours : 0.3));
     share('woodcutter', n >= 5 ? Math.max(1, cut) : 0);
-    band.miners = n >= 4 ? Math.max(1, Math.round(hands) - cut) : 0;
+    band.miners = n >= 4 ? Math.max(1, Math.round(hands) - cut, rush(w, band, n)) : 0; // more when there is a heap of ore at the door
     share('miner', band.miners, (p) => skill(p, 'mining') + (p.sex === 'M' ? 1 : 0));
     if ((band.game || 0) > 5 && era < 6) share('hunter', Math.ceil(n / 14), (p) => skill(p, 'hunting') + skill(p, 'archery') + (p.sex === 'M' ? 2 : 0) - (ageOf(w, p) > 50 ? 9 : 0)); // where game comes near
     if (era >= 1 && (band.stage || 0) >= 2) share('guard', Math.ceil(n * CONFIG.GUARD_SHARE), (p) => (p.sex === 'M' && ageOf(w, p) < 46 ? 20 : -20) + skill(p, 'melee') + (p.traits.includes('strong') ? 3 : 0));

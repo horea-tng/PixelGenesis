@@ -5,9 +5,10 @@ import { t } from './i18n.js';
 import { kingdomById, kingdomOf, townsIn } from './kingdoms.js';
 import { holder } from './land.js';
 import { sendSettlers } from './settlement.js';
+import { tradePact, embargo } from './trade.js';
 import { declareWar, makePeace, warOf, ally, allied, allianceOf, leaveAlliance, unite, rebel, expand, nudge, paintLand } from './diplomacy.js';
 
-export const ARROW = { dip_war: '#e8453a', dip_peace: '#f4f2ea', dip_ally: '#5ac8ff', dip_unite: '#ffd25a' }; // the tools that take two countries, and the colour of their arrow
+export const ARROW = { dip_war: '#e8453a', dip_peace: '#f4f2ea', dip_ally: '#5ac8ff', dip_unite: '#ffd25a', dip_trade: '#7be07b', dip_embargo: '#ff9a3c' }; // the tools that take two countries, and the colour of their arrow
 const TWO = ARROW;
 export const LAND_BRUSHES = new Set(['land_give', 'land_cut']);
 export const isCountryTool = (id) => id?.startsWith('dip_') || id === 'land_expand' || id === 'land_settlers';
@@ -26,6 +27,8 @@ export function act(g, id, a, b) {
   else if (id === 'dip_peace') { if (!makePeace(w, a, b, g.bus)) { nudge(w, a, b, CONFIG.NUDGE); say('better', { a: A.name, b: B.name }); } }
   else if (id === 'dip_ally') { if (allied(w, a, b)) return say('alreadyAllied'); ally(w, a, b, g.bus); nudge(w, a, b, CONFIG.NUDGE); } // a friendship you made holds for a good while
   else if (id === 'dip_unite') unite(w, a, b, g.bus);
+  else if (id === 'dip_trade') { if (warOf(w, a, b)) return say('noTradeWar', { a: A.name, b: B.name }); tradePact(w, a, b, g.bus); }
+  else if (id === 'dip_embargo') embargo(w, a, b, g.bus);
   g.ui.updateTop(true); g.ui.renderInspector();
 }
 export function breakPact(g, k) { if (!allianceOf(g.world, k.id)) return g.ui.toast(t('toast.noPact', { a: k.name })); leaveAlliance(g.world, k.id, g.bus); g.ui.renderInspector(); }
@@ -64,7 +67,7 @@ export const eventsOfCountries = (g, kname, tname, who, name) => { // the feed
   const at = (e) => ({ a: kname(e.a), d: kname(e.d), town: tname(e.to), n: e.n, na: e.na, nd: e.nd, plan: e.plan && t(`plan.${e.plan}`) });
   for (const k of ['armyMarches', 'battle', 'counter', 'armyBroken']) g.bus.on(k, (e) => log(k, at(e), e));
   g.bus.on('assault', (e) => e.first && log('assault', at(e), e));
-  g.bus.on('lineBroken', (e) => log(e.left ? 'lineBroken' : 'lastLine', at(e), e));
+  g.bus.on('atTown', (e) => log('atTown', at(e), e)); g.bus.on('lineBroken', (e) => log(e.left ? 'lineBroken' : 'lastLine', at(e), e));
   g.bus.on('frontClosed', (e) => e.la + e.ld > 0 && log(e.houses ? 'frontClosedHouses' : 'frontClosed', { ...at(e), la: e.la, ld: e.ld, n: e.houses }, e));
   g.bus.on('razed', (e) => log('razed', { what: e.what, town: tname(e.town) }, e));
   g.bus.on('evacuated', (e) => log(e.camp ? 'evacuatedOut' : e.to ? 'evacuated' : 'shutIn', { town: tname(e.town), to: tname(e.to) }, e));
@@ -72,5 +75,9 @@ export const eventsOfCountries = (g, kname, tname, who, name) => { // the feed
   g.bus.on('allied', (e) => log('allied', { a: kname(e.a), b: kname(e.b), name: e.name }, e));
   g.bus.on('leftAlliance', (e) => log('leftAlliance', { a: kname(e.a), name: e.name }, e));
   g.bus.on('rebellion', (e) => log('rebellion', { town: tname(e.town), from: kname(e.from) }, e));
+  // trade (trade.js)
+  for (const k of ['tradeOpened', 'tradePact', 'embargo']) g.bus.on(k, (e) => log(k, { a: kname(e.a), b: kname(e.b) }, e));
+  g.bus.on('firstShip', (e) => log('firstShip', { kingdom: kname(e.kingdom), kind: t(`ship.${e.kind}`).toLowerCase() }, e));
+  g.bus.on('shipLost', (e) => log(e.sea ? `shipLost.${e.cause}` : `cartLost.${e.cause}`, { ship: e.ship, kind: t(`ship.${e.kind}`), kingdom: kname(e.k), by: e.by ? kname(e.by) : '' }, e));
   g.bus.on('united', (e) => log('united', { a: kname(e.a), b: kname(e.b) }, e));
 };

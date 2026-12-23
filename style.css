@@ -477,6 +477,18 @@ button.redbtn img.pxi { width: calc(42px * var(--ui)); height: calc(42px * var(-
 #inspectorBody .opinion.bad { color: var(--bad); }
 #inspectorBody .pact { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em 0.9em; }
 #inspectorBody .lump { display: inline-block; width: 0.7em; height: 0.7em; margin-right: 0.3em; border: 1px solid var(--ink); border-radius: 2px; vertical-align: -0.05em; }
+#inspectorBody .coins { display: inline-flex; align-items: center; gap: 0.3em; color: var(--gold); font-weight: 600; }
+#inspectorBody .coin { flex: none; width: 0.8em; height: 0.8em; border-radius: 50%; background: #ffd25a; box-shadow: inset -1px -1px 0 1px #c98a1a; }
+#inspectorBody .shiprow { display: flex; align-items: center; gap: 0.6em; padding: 0.35em 0.5em; margin: 0.3em 0; color: inherit; text-decoration: none; background: var(--wb-inner); border-radius: 8px; box-shadow: inset 0 0 0 2px var(--wb-line); }
+#inspectorBody .shiprow:hover, #inspectorBody .shiprow:focus-visible { box-shadow: inset 0 0 0 2px var(--gold); }
+#inspectorBody .shiprow small { display: block; color: var(--dim); }
+#inspectorBody .ship { image-rendering: pixelated; flex: none; width: 3.6em; height: 2.6em; object-fit: contain; }
+#inspectorBody .portrait { display: grid; place-items: center; padding: 0.5em; margin: 0.4em 0; background: #2f6fc4; border-radius: 8px; box-shadow: inset 0 0 0 2px var(--wb-dark); }
+#inspectorBody .portrait .ship { width: 9em; height: 7em; }
+#inspectorBody .goods { display: grid; grid-template-columns: auto 1fr auto; gap: 0.25em 0.6em; align-items: center; }
+#inspectorBody .goods .need { width: 4.2em; }
+#inspectorBody .goods .dear { color: var(--bad); }
+#inspectorBody .goods .cheap { color: #8fdc7a; }
 #inspectorBody .shelf { display: flex; flex-wrap: wrap; gap: 5px; }
 #inspectorBody .shelfitem { position: relative; display: grid; place-items: center; width: 38px; height: 38px; background: var(--wb-inner); border-radius: 6px; box-shadow: inset 0 0 0 2px var(--wb-line); }
 #inspectorBody .shelfitem img { image-rendering: pixelated; max-width: 32px; max-height: 32px; }

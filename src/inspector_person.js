@@ -147,6 +147,8 @@ function warTask(w, p) {
   if (s.o) return t(s.o === 'home' ? 'task.from_front' : 'task.to_front');
   if (f.state === 'muster' && s.side === 'a') return t('task.muster');
   if (f.state === 'march' && s.side === 'a') return t('task.march', { town });
+  if (s.leap === 1 || s.leap === 2) return t('task.ride', { town });
+  if (f.state === 'withdraw' && s.side === 'a') return t('task.fallback', { town });
   if (s.gun) return t('task.gun', { engine: t(`engine.${s.gun.e}`) });
   return t(s.side === 'a' && (f.state === 'charge' || f.state === 'take') ? 'task.storm' : 'task.line', { town });
 }

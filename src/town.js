@@ -56,7 +56,7 @@ export const BUILDINGS = {
   cathedral: { w: 5, h: 6, work: 420, stage: S.city, era: E.medieval, begun: E.industrial, up: 'temple', staff: ['priest', 3] },
   // trade, crafts, order
   market: { w: 4, h: 4, work: 110, stage: S.village, era: E.bronze, wood: true, staff: ['merchant', 4] },
-  blacksmith: { w: 3, h: 3, work: 90, stage: S.village, era: E.bronze, until: E.modern, know: 0.05 },
+  blacksmith: { bare: true, w: 3, h: 3, work: 90, stage: S.village, era: E.bronze, until: E.modern, know: 0.05 },
   watchtower: { w: 2, h: 2, work: 70, stage: S.village, era: E.iron, until: E.industrial, wood: true, near: 'edge' },
   barracks: { w: 4, h: 3, work: 150, stage: S.town, era: E.iron },
   castle: { w: 7, h: 6, work: 520, stage: S.town, era: E.medieval, begun: E.renaissance },
@@ -91,9 +91,9 @@ for (const [id, d] of Object.entries(BUILDINGS)) if (d.up) (NEXT[d.up] ||= []).p
 // How many of each building a town wants (n people, f fields). Order is priority.
 const CIVIC = [
   ['well', (n) => Math.min(3, 1 + Math.floor(n / 70))],
+  ['blacksmith', () => 1],
   ['dock', (n) => 1 + Math.floor(n / 120)],
   ['shrine', () => 1],
-  ['blacksmith', () => 1],
   ['market', (n) => 1 + Math.floor(n / 180)],
   ['windmill', (n, f) => Math.min(4, Math.ceil(f / 5))],
   ['mine', (n) => 1 + Math.floor(n / 160)],
@@ -236,7 +236,7 @@ export function stow(band, m, n) {
 function dig(w, band, i) {
   const t = w.tiles;
   if (!t.resource[i]) return;
-  if (band) stow(band, t.resource[i] - 1, t.resourceAmount[i] * CONFIG.DIG_SHARE);
+  if (band) stow(band, t.resource[i] - 1, t.resourceAmount[i] * (MINERALS[t.resource[i] - 1].ore ? 1 : CONFIG.DIG_SHARE)); // nobody throws ore away
   t.resource[i] = 0; t.resourceAmount[i] = 0; markChunk(w, i);
 }
 const byPlaza = (band, x, y) => Math.hypot(x - band.campX, y - band.campY) <= CONFIG.PLAZA_RADIUS + 1.6;
@@ -394,8 +394,13 @@ const quarter = (x, y) => (y >> 3) * 1000 + (x >> 3); // band.away: the parts of
 function lots(w, band, type, d) {
   const s = w.size, t = w.tiles, cx = band.campX, cy = band.campY, R = band.reach || CONFIG.PLAZA_RADIUS + 2, field = type === 'field';
   const lot = type === 'hut' ? 3 : d.w, lotH = type === 'hut' ? 3 : d.h; // a hut gets the lot of the house it will become
-  const lim = Math.ceil(d.near === 'rock' || d.near === 'shore' ? R + 16 : R + (field ? 12 : 9)), out = [];
+  const lim = Math.ceil(d.near === 'shore' ? R + CONFIG.DOCK_RANGE : d.near === 'rock' ? R + 16 : R + (field ? 12 : 9)), out = [];
   const short = band.store < band.members.length * CONFIG.BAND_KCAL_PER_HEAD_DAY * CONFIG.FARMLAND_KEPT_DAYS;
+  const seas = new Map(), sea = (i) => { // is this the sea or a big lake, or a pond nobody can sail far on
+    let big = seas.get(i); if (big !== undefined) return big;
+    const body = [i], seen = new Set(body); for (let k = 0; k < body.length && body.length < 300; k++) for (const j of [body[k] - 1, body[k] + 1, body[k] - s, body[k] + s]) if (!seen.has(j) && (t.waterType[j] === WATER.SALT || (t.waterType[j] === WATER.FRESH && !t.waterFlow[j]))) { seen.add(j); body.push(j); }
+    big = body.length >= 300; for (const j of body) seas.set(j, big); return big;
+  };
   const taken = (i) => t.building[i] > 0, foot = field && onFoot(w, band, lim + 4, true);
   for (let y = Math.max(2, cy - lim); y <= Math.min(s - 6, cy + lim); y++) for (let x = Math.max(2, cx - lim); x <= Math.min(s - 6, cx + lim); x++) {
     // distance from the plaza to the lot (its nearest side), north and south stretched: sprites stand tall
@@ -404,9 +409,10 @@ function lots(w, band, type, d) {
     const jitter = hash01(x, y, band.id * 17 + 3);
     let v;
     if (d.near === 'shore') { // a pier over the water, reached from the bank
-      const wet = count(w, x, y, d.w, d.h, 0, (i) => t.waterType[i] !== WATER.NONE && !t.road[i] && t.building[i] === -1), sea = count(w, x, y, d.w, d.h, 0, (i) => t.waterType[i] === WATER.SALT || (t.waterType[i] === WATER.FRESH && !t.waterFlow[i]));
-      if (wet < 9 || sea < 9 || !count(w, x, y, d.w, d.h, 1, (i) => t.waterType[i] === WATER.NONE && t.height[i] >= CONFIG.SEA_LEVEL && t.building[i] === -1)) continue;
-      out.push([-dist + jitter * 2, x, y]); continue;
+      const wet = count(w, x, y, d.w, d.h, 0, (i) => t.waterType[i] !== WATER.NONE && !t.road[i] && t.building[i] === -1), still = count(w, x, y, d.w, d.h, 0, (i) => t.waterType[i] === WATER.SALT || (t.waterType[i] === WATER.FRESH && !t.waterFlow[i]));
+      if (wet < 9 || still < 9 || !count(w, x, y, d.w, d.h, 1, (i) => t.waterType[i] === WATER.NONE && t.height[i] >= CONFIG.SEA_LEVEL && t.building[i] === -1)) continue;
+      const open = sea((y + 1) * s + x + 1); if (!open && dist > R + 16) continue;
+      out.push([-dist + jitter * 2 + (open ? CONFIG.DOCK_SEA : 0), x, y]); continue; // to the open sea they go a longer way than to a pond
     }
     if (!free(w, x, y, lot, lotH, { keepFields: field })) continue;
     if (field) { // farmland outside the houses, field beside field
@@ -615,11 +621,13 @@ function betterHome(w, band, homes, kinds) {
   const era = eraOf(band), best = kinds.length - 1;
   if (best < 0) return null;
   const list = homes.filter((b) => b.built && !b.up && !b.ruin && !(b.stuck > w.tick)).map((b) => { const [x, y] = center(b); return [Math.hypot(x - band.campX, y - band.campY), b]; }).sort((a, b) => a[0] - b[0]);
+  const turn = (w.tick - (band.eraTick ?? -1e9)) / (CONFIG.RENEW_DAYS / CONFIG.ERA_PACE * TICKS_PER_DAY); // the share of its homes, from the plaza outward, that a new age has reached
   let pick = null, gap = 0;
   for (let k = 0; k < list.length; k++) {
     const b = list[k][1], f = k / homes.length, at = kinds.indexOf(b.type), old = outdated(b, era);
     let want = Math.max(0, best - (f < 0.35 ? 0 : f < 0.65 ? 1 : f < 0.88 ? 2 : 3));
     while (want < best && roomFor(kinds[want], era) < (b.owners?.length || 0)) want++; // nobody loses their roof
+    if (old && f > turn) continue;
     if (old) return { b, to: kinds[Math.max(at, want)], old };
     if (want - at > gap) { gap = want - at; pick = { b, to: kinds[want], old }; }
   }
@@ -665,10 +673,9 @@ export function townSystem() {
 // Once a day: water, fish, crops, trees, knowledge, stage and era.
 export function townDay(w, band, members, rng, bus) {
   if (!band.settled) return;
-  let docks = 0, mul = 1, well = null;
-  for (const b of buildingsOf(w, band)) if (b.built) { mul += BUILDINGS[b.type].know || 0; if (b.type === 'dock') docks++; if (b.type === 'well') well ||= b; }
+  let mul = 1, well = null;
+  for (const b of buildingsOf(w, band)) if (b.built) { mul += BUILDINGS[b.type].know || 0; if (b.type === 'well') well ||= b; }
   if (well) band.water = [well.x, well.y];
-  band.store += docks * CONFIG.DOCK_KCAL_DAY;
   // a hungry town is fed from the fullest granary of its kingdom
   const day = CONFIG.BAND_KCAL_PER_HEAD_DAY, need = members.length * day, spare = (o) => o.store - o.members.length * day * (band.store < need ? CONFIG.RELIEF_BELOW_DAYS : CONFIG.RELIEF_KEEP_DAYS); // for a starving town the others go short themselves
   if (band.kingdom && band.store < need * CONFIG.RELIEF_BELOW_DAYS) {

@@ -5,6 +5,7 @@
 import { PEOPLE_STRINGS, PEOPLE_NAMES } from './i18n_people.js';
 import { TOWN_STRINGS } from './i18n_town.js';
 import { WAR_STRINGS } from './i18n_war.js';
+import { TRADE_STRINGS } from './i18n_trade.js';
 import { LAND_STRINGS } from './i18n_land.js';
 import { DISASTER_STRINGS } from './i18n_disasters.js';
 import { ITEM_STRINGS, ITEM_NAMES } from './i18n_items.js';
@@ -425,6 +426,7 @@ const names = {
 Object.assign(en, PEOPLE_STRINGS.en); Object.assign(ro, PEOPLE_STRINGS.ro);
 Object.assign(en, TOWN_STRINGS.en); Object.assign(ro, TOWN_STRINGS.ro);
 Object.assign(en, WAR_STRINGS.en); Object.assign(ro, WAR_STRINGS.ro);
+Object.assign(en, TRADE_STRINGS.en); Object.assign(ro, TRADE_STRINGS.ro);
 Object.assign(en, LAND_STRINGS.en); Object.assign(ro, LAND_STRINGS.ro);
 Object.assign(en, ITEM_STRINGS.en); Object.assign(ro, ITEM_STRINGS.ro);
 for (const l of ['en', 'ro']) for (const [kind, rows] of [...Object.entries(PEOPLE_NAMES[l]), ...Object.entries(ITEM_NAMES[l])]) names[l][kind] = { ...(names[l][kind] || {}), ...rows };

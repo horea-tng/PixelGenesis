@@ -2,6 +2,8 @@
 // at what it lacks (stone to build with, the metals its age works, coal for its furnaces), picks a rock or
 // two within reach, and its miners keep at each until it is gone; then they start on the next. Where the
 // surface is worked out, the mine building brings ore up from below. New veins come to light slowly.
+// Whatever lies in the town or at its gates is always picked up, wanted or not, and draws more hands the more
+// there is of it: what the player gives a town, it takes (Decision 2026-12-23 Gold is money).
 import { CONFIG } from './config.js';
 import { MINERALS, MINERAL } from './data.js';
 import { WATER, TICKS_PER_DAY, markChunk } from './world.js';
@@ -23,10 +25,10 @@ export function wishes(w, band) {
   const n = Math.max(1, band.members.length), era = band.era || 0, day = today(w);
   if (band.wish?.day === day) return band.wish.by;
   // what it lacks to build with comes first: stone or metal, by how much of each is missing
-  const left = (have) => Math.max(CONFIG.MINE_IDLE, 1 - (have || 0) / (CONFIG.ORE_PER_PERSON * n)), need = missing(band, 1) + missing(band, 2) || 1;
+  const left = (have, each = CONFIG.ORE_PER_PERSON) => Math.max(CONFIG.MINE_IDLE, 1 - (have || 0) / (each * n)), need = missing(band, 1) + missing(band, 2) || 1;
   const build = (k) => Math.max(CONFIG.MINE_IDLE, lack(band, k) * CONFIG.MINE_BUILD * missing(band, k) / need), stone = build(1), metal = band.noMetal >= day - 1 ? 1 : build(2);
   const next = band.struck?.[MINERAL[ERA_ORE[era + 1]] - 1] === undefined ? ERA_ORE[era + 1] : null; // what the next age lives on is looked for before it comes
-  const by = MINERALS.map((m) => (m.id === next ? CONFIG.ORE_NEXT_WISH : 0) + m.want[era] * (m.gives === 'stone' ? stone : m.gives > 0 ? metal : Math.max(RAW.includes(m.id) ? metal : 0, left(band.ores?.[m.id])) * (m.want[era] >= 1 && band.noMetal >= day - 1 ? 2 : 1)));
+  const by = MINERALS.map((m) => (m.id === next ? CONFIG.ORE_NEXT_WISH : 0) + m.want[era] * (m.gives === 'stone' ? stone : m.gives > 0 ? metal : Math.max(RAW.includes(m.id) ? metal : 0, left(band.ores?.[m.id], m.id === 'gold' ? CONFIG.RICH_GOLD : undefined)) * (m.want[era] >= 1 && band.noMetal >= day - 1 ? 2 : 1)));
   band.wish = { day, by };
   return by;
 }
@@ -34,32 +36,41 @@ export function wishes(w, band) {
 function rocksNear(w, band) {
   if (band.rocks?.day === today(w)) return band.rocks.list;
   const t = w.tiles, list = [];
-  for (const [i, d] of stepsFrom(w, band.campX, band.campY, CONFIG.MINE_RADIUS)) if (t.resource[i] && t.resourceAmount[i] > 0 && [0, band.kingdom].includes(kingdomAt(w, i))) list.push([Math.round(d), i]);
+  for (const [i, d] of stepsFrom(w, band.campX, band.campY, Math.max(CONFIG.MINE_RADIUS, (band.reach || 0) * 1.5 + CONFIG.MINE_DOOR))) if (t.resource[i] && t.resourceAmount[i] > 0 && [0, band.kingdom].includes(kingdomAt(w, i))) list.push([Math.round(d), i]);
   list.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   band.rocks = { day: today(w), list };
   return list;
 }
+const atDoor = (w, band, i) => Math.hypot(i % w.size - band.campX, ((i / w.size) | 0) - band.campY) <= (band.reach || CONFIG.CAMP_RADIUS) + CONFIG.MINE_DOOR;
+// How much a rock is worth going to: what is in it, and more when it lies in the town or at its gates.
+const worthOf = (w, band, i) => wishes(w, band)[w.tiles.resource[i] - 1] + (atDoor(w, band, i) ? CONFIG.MINE_DOOR_WISH : 0);
+// How many more miners it takes to bring in what lies there within a few days.
+export function rush(w, band, n) {
+  const t = w.tiles, units = rocksNear(w, band).reduce((s, [, i]) => s + (t.resource[i] && MINERALS[t.resource[i] - 1].gives !== 'stone' && atDoor(w, band, i) ? t.resourceAmount[i] : 0), 0); // boulders lie everywhere
+  return Math.min(Math.floor(n * CONFIG.MINE_RUSH), Math.floor(units / (CONFIG.MINE_HOURS * CONFIG.MINE_UNITS_PER_HOUR * 2 * CONFIG.MINE_RUSH_DAYS)));
+}
 // The rocks being worked, chosen each morning and whenever one is gone: what the town lacks most, near by,
-// and rather the ones already broken into.
+// and rather the ones already broken into; of what lies at its door, one of every kind.
 function faces(w, band) {
   const t = w.tiles, good = (i) => t.resource[i] && t.resourceAmount[i] > 0 && !(band.noWay?.[i] > w.tick), day = today(w);
   if (band.faces && band.facesDay === day && band.faces.every(good)) return band.faces;
-  const want = wishes(w, band), begun = new Set(band.faces);
+  const begun = new Set(band.faces), kinds = new Set(), most = 1 + Math.floor((band.miners || 0) / 2);
   for (const k in band.noWay) if (band.noWay[k] <= w.tick) delete band.noWay[k];
   band.facesDay = day;
-  return (band.faces = rocksNear(w, band).filter(([, i]) => good(i)).map(([d, i]) => [want[t.resource[i] - 1] * (begun.has(i) ? 3 : 1) / (CONFIG.MINE_NEAR + d), i])
-    .filter(([v]) => v > 0).sort((p, q) => q[0] - p[0] || p[1] - q[1]).slice(0, 1 + Math.floor((band.miners || 0) / 2)).map(([, i]) => i));
+  return (band.faces = rocksNear(w, band).filter(([, i]) => good(i)).map(([d, i]) => [worthOf(w, band, i) * (begun.has(i) ? 3 : 1) / (CONFIG.MINE_NEAR + d), i])
+    .filter(([v]) => v > 0).sort((p, q) => q[0] - p[0] || p[1] - q[1])
+    .filter(([, i], k) => { const m = t.resource[i], first = !kinds.has(m) && atDoor(w, band, i); if (k < most || first) kinds.add(m); return k < most || first; }).map(([, i]) => i));
 }
 const shafts = (w, band) => buildingsOf(w, band).filter((b) => b.type === 'mine' && b.built);
-// The rocks worth going to: with a mine in town, only those of something it badly wants; for the rest they go below.
+// The rocks worth going to: with a mine in town, only those of something it badly wants and those at its door; for the rest they go below.
 function worthIt(w, band) {
   const want = wishes(w, band), least = shafts(w, band).length ? Math.max(...want) * CONFIG.MINE_SURFACE : 0;
-  return faces(w, band).filter((i) => want[w.tiles.resource[i] - 1] >= least);
+  return faces(w, band).filter((i) => want[w.tiles.resource[i] - 1] >= least || atDoor(w, band, i));
 }
 // How much the town wants somebody at the rocks now (0: nothing to do there).
 export function mineWish(w, band) {
   const want = wishes(w, band);
-  return Math.max(shafts(w, band).length ? Math.max(...want) * 0.7 : 0, ...worthIt(w, band).map((i) => want[w.tiles.resource[i] - 1]));
+  return Math.max(shafts(w, band).length ? Math.max(...want) * 0.7 : 0, ...worthIt(w, band).map((i) => worthOf(w, band, i)));
 }
 // Where somebody goes to mine: a free side of the rock that is nearest and least crowded, or down the mine.
 export function mineSpot(w, band, p) {

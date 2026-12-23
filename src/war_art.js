@@ -5,7 +5,7 @@
 // courage and what it is about to do; and, seen from far above, the front itself as a line between two colours. All
 // of it is read from what the simulation keeps (front.js, battle.js), nothing here changes anything.
 import { CONFIG } from './config.js';
-import { ENGINES } from './data.js';
+import { ENGINES, AIRCRAFT } from './data.js';
 import { hash01, hash2 } from './rng.js';
 import { noise2 } from './noise.js';
 import { TICKS_PER_DAY, TICKS_PER_HOUR } from './world.js';
@@ -13,13 +13,15 @@ import { townColor } from './town.js';
 import { flagRamp } from './building_art.js';
 import { baked } from './sprites_town.js';
 import { drawThing } from './people_art.js';
-import { fronts, men, inLine, lineOf } from './front.js';
+import { fronts, men, inLine } from './front.js';
+import { lineOf, tactics } from './line.js';
 import { isAway } from './refuge.js';
+import { addFlights, wreck } from './air_art.js';
 
 const T = CONFIG.TILE_PX, HOUR = TICKS_PER_HOUR, css = (c, a = 1) => `rgba(${c.map(Math.round).join(',')},${a})`;
 const seen = (v, x, y, m = 3) => x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
 // A drawing on a grid of its own pixels, with a dark edge around what is set.
-function art(key, W, H, fn, edge = 'rgba(28,18,12,0.8)') {
+export function art(key, W, H, fn, edge = 'rgba(28,18,12,0.8)') {
   return baked(key, W, H, (R) => {
     const g = new Map(), rim = new Set();
     fn((x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < W && y < H) g.set(y * W + x, c); });
@@ -78,11 +80,17 @@ const JUNK = { w: '#7a5228', W: '#b98a50', l: '#d8ae70', k: '#4a2f18', i: '#8b95
   ['...kwwk...', '..w.kk.w..', '.k..kw..k.', '.wkkWWkkw.', '.wkkWWkkw.', '.k..kk..k.', '..w.wk.w..', '...kwwk...'], ['lWWWWWWWWl', 'WwWWwWWwWW', 'WWwWWwWWwW', 'WwWWwWWwWW', 'kwwwwwwwwk', '.k......k.', '.k......k.'],
 ];
 const barricade = (v) => art(`barricade|${v}`, 12, 12, (set) => HEAPS[v].forEach((r, y) => [...r].forEach((ch, x) => { if (ch !== '.') set(x + 1, y + 11 - HEAPS[v].length, JUNK[ch]); })));
-const WORK = { stakes, gabion };
+const sandbags = (k, v) => art(`sandbag|${k}|${v}`, S, S, (set) => { // a low half circle of them before one man
+  const [fx, fy] = facing(k); for (let n = -4; n <= 4; n++) { const a = n * 0.3, x = Math.round(M + (fx * Math.cos(a) - fy * Math.sin(a)) * 7), y = Math.round(M + (fy * Math.cos(a) + fx * Math.sin(a)) * 5.5); for (let j = 0; j < 3; j++) for (let i = -1; i <= 1; i++) set(x + i, y + j - 2, j === 0 ? (hash01(n, v, 5) < 0.5 ? '#e2cf9f' : '#d6c08c') : j === 1 ? (i === 1 ? '#9a835a' : '#c4ae7c') : '#7d6a45'); }
+});
+// A ladder from the foot of the wall to its walk.
+function drawLadder(v, q) { const x1 = q.x * T + 4, y1 = q.y * T - 8, x0 = x1 - Math.cos(q.a) * 11, y0 = q.y * T + 6 - Math.sin(q.a) * 9, n = Math.ceil(Math.hypot(x1 - x0, y1 - y0)); for (let k = 0; k <= n; k++) { const f = k / n, x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f; v.box(x - 3, y, 7, 1, k % 3 ? 'rgba(0,0,0,0)' : '#c08c54'); v.box(x - 3, y, 1, 1.4, '#7a5230'); v.box(x + 3, y, 1, 1.4, '#5a3a20'); } }
+const WORK = { stakes, gabion, sandbag: sandbags };
 function addWorks(items, v) {
   const w = v.w, s = w.size, t = w.tiles, next = w.state.works?.length && !v.far ? joints(w) : null;
   for (const q of w.state.works || []) {
     if (!seen(v, q.x, q.y)) continue;
+    if (q.k === 'ladder') { if (!v.far) items.push({ y: q.y + (Math.sin(q.a) < -0.2 ? 1.02 : 0.98), draw: () => drawLadder(v, q) }); continue; }
     const i = q.y * s + q.x, k = wayOf(q.a), z = (q.x * 7 + q.y * 3) & 1, x = q.x * T + 4 - S / 2, y = q.y * T + 4 - S / 2, fy = Math.sin(q.a); if (t.building[i] > 0) continue;
     if (v.far) { v.box(q.x * T, q.y * T, T, T, q.k === 'trench' ? '#4a3323' : '#a98350'); continue; }
     if (q.k === 'barricade') { items.push({ y: q.y + (fy > 0.3 ? 0.95 : 0.1), draw: () => v.blit(barricade(hash2(q.x, q.y, 5) % 6), q.x * T - 2 + Math.round(Math.cos(q.a) * 6), q.y * T - 4 + Math.round(fy * 5), 0, 0, 12, 12) }); continue; }
@@ -122,7 +130,7 @@ function addScars(items, v) {
     const age = v.tick - c.t;
     if (c.k === 'hole') { const a = Math.min(1, 1.25 - age / (CONFIG.SCAR_DAYS * TICKS_PER_DAY)), r = Math.max(1, Math.min(3, Math.round(c.r * 1.2))); if (v.far) { v.box(c.x * T - 3, c.y * T - 3, 6, 6, `rgba(50,34,22,${a.toFixed(2)})`); continue; } items.push({ y: c.y - 2.2, draw: () => { v.ctx.globalAlpha = a; v.blit(hole(r, hash2(c.t, Math.round(c.x * 9)) & 3), Math.round(c.x * T) - 17, Math.round(c.y * T) - 14, 0, 0, 34, 28); v.ctx.globalAlpha = 1; } }); } else if (v.far) { if (c.k === 'heap') v.box(c.x * T, c.y * T, c.w * T, c.h * T, '#4d443c'); } else if (c.k === 'heap') {
       const cv = rubble(c.w, c.h, 2, c.id & 3); items.push({ y: c.y + c.h - 0.4, draw: () => { v.ctx.globalAlpha = Math.min(1, 1.3 - age / (CONFIG.SCAR_DAYS * TICKS_PER_DAY)); v.blit(cv, c.x * T - 4, c.y * T - 7, 0, 0, cv.width, cv.height); v.ctx.globalAlpha = 1; } });
-    } else if (c.k === 'gun') items.push({ y: c.y - 0.1, draw: () => { v.blit(scorched(c.e, c.d < 0), Math.round(c.x * T) - 24, Math.round(c.y * T) - 33, 0, 0, 48, 36); if (age < HOUR * 30) puffs(v, c.x * T, c.y * T - 5, c.x * 7, 4, 22, 0.55, 0.5 + 0.5 * Math.min(1, age / 100)); } }); else if (c.k === 'body') items.push({ y: c.y - 0.55, draw: () => fallen(v, c) });
+    } else if (c.k === 'gun') items.push({ y: c.y - 0.1, draw: () => { if (AIRCRAFT[c.e]) { const cv = wreck(c.e); v.blit(cv, Math.round(c.x * T - cv.width / 2), Math.round(c.y * T - cv.height / 2), 0, 0, cv.width, cv.height); } else v.blit(scorched(c.e, c.d < 0), Math.round(c.x * T) - 24, Math.round(c.y * T) - 33, 0, 0, 48, 36); if (age < HOUR * 30) puffs(v, c.x * T, c.y * T - 5, c.x * 7, 4, 22, 0.55, 0.5 + 0.5 * Math.min(1, age / 100)); } }); else if (c.k === 'body') items.push({ y: c.y - 0.55, draw: () => fallen(v, c) });
   }
 }
 // One of the fallen: he lies in his colours, his weapon beside him.
@@ -154,13 +162,13 @@ export function battered(sp, level) {
 // What a stone, a ball or a shell looks like on its way: f from 0 to 1.
 function drawShell(v, sh) {
   const f = (v.tick - sh.t0) / (sh.t1 - sh.t0); if (f < 0 || f > 1) return;
-  const E = ENGINES[sh.e], dx = sh.x1 - sh.x0, dy = sh.y1 - sh.y0, d = Math.hypot(dx, dy), arc = E ? E.arc : 0.05, z0 = sh.z || (E ? 9 : 6), at = (g) => [(sh.x0 + dx * g) * T, (sh.y0 + dy * g) * T, Math.sin(Math.PI * g) * d * T * arc + z0 * (1 - g)], [x, y, z] = at(f);
+  const E = ENGINES[sh.e] || AIRCRAFT[sh.e], dx = sh.x1 - sh.x0, dy = sh.y1 - sh.y0, d = Math.hypot(dx, dy), arc = E ? E.arc : 0.05, z0 = sh.z || (E ? 9 : 6), at = (g) => [(sh.x0 + dx * g) * T, (sh.y0 + dy * g) * T, Math.sin(Math.PI * g) * d * T * arc + z0 * (1 - g)], [x, y, z] = at(f);
   if (!seen(v, x / T, (y - z) / T, 2)) return;
   if (v.far) { v.box(x - 4, y - z - 4, 8, 8, sh.k === 'stone' ? '#4a4640' : '#ffcf4a'); return; }
-  const big = sh.k === 'stone' ? 5 : sh.k === 'ball' || sh.k === 'shell' ? 4 : 3;
+  const big = sh.k === 'stone' ? 5 : sh.k === 'ball' || sh.k === 'shell' || sh.k === 'bomb' ? 4 : 3;
   if (arc > 0.1) v.box(x - big / 2, y - 1, big, 2, 'rgba(20,14,10,0.35)'); // its shadow runs along the ground
   if (sh.k === 'rocket' || sh.k === 'shell') for (let q = 1; q < 9; q++) { const g = f - q * 0.02 * (18 / Math.max(6, d)); if (g < 0) break; const [a, b, c] = at(g), r = sh.k === 'rocket' ? 1.5 + q * 0.4 : 1; v.box(a - r / 2, b - c - r / 2, r, r, sh.k === 'rocket' && q < 3 ? HOT[q] : `rgba(222,218,210,${(0.6 - q * 0.06).toFixed(2)})`); }
-  if (sh.k === 'stone') { v.box(x - 3, y - z - 3, 6, 6, '#26221d'); v.box(x - 2, y - z - 2, 4, 4, '#8d8980'); v.box(x - 2, y - z - 2, 3, 2, '#bdb8ac'); } else if (sh.k === 'ball' || sh.k === 'shell') { v.box(x - 2, y - z - 2, 4, 4, '#17130f'); v.box(x - 1, y - z - 1, 1, 1, '#8b8680'); } else {
+  if (sh.k === 'stone') { v.box(x - 3, y - z - 3, 6, 6, '#26221d'); v.box(x - 2, y - z - 2, 4, 4, '#8d8980'); v.box(x - 2, y - z - 2, 3, 2, '#bdb8ac'); } else if (sh.k === 'bomb') { v.box(x - 1.5, y - z - 3, 3, 5, '#1c1f16'); v.box(x - 0.5, y - z - 2, 1, 3, '#6d7650'); v.box(x - 2.5, y - z - 4, 5, 1, '#3a3f2c'); } else if (sh.k === 'ball' || sh.k === 'shell') { v.box(x - 2, y - z - 2, 4, 4, '#17130f'); v.box(x - 1, y - z - 1, 1, 1, '#8b8680'); } else {
     const [a, b, c] = at(Math.min(1, f + 0.02)), l = Math.hypot(a - x, b - c - y + z) || 1, ux = (a - x) / l, uy = (b - c - y + z) / l, n = sh.k === 'bolt' ? 9 : sh.k === 'arrow' ? 6 : sh.k === 'rocket' ? 5 : 7; // drawn along its flight
     for (let q = 0; q < n; q++) v.box(x - ux * q - 0.5, y - z - uy * q - 0.5, 1.4, 1.4, sh.k === 'bolt' || sh.k === 'arrow' ? (q === 0 ? '#e4e9ee' : q > n - 3 ? '#efe6d0' : '#7a5230') : sh.k === 'rocket' ? (q ? '#d8dade' : '#c23a2a') : q < 3 ? '#fff6d0' : '#ffb63a');
   }
@@ -168,7 +176,7 @@ function drawShell(v, sh) {
 // Where it comes down: a flash and a ball of fire, or dust and stones, then smoke.
 function drawBlast(v, q) {
   const a = v.tick - q.t; if (a < 0 || a > 30 || !seen(v, q.x, q.y, 6)) return;
-  const x = q.x * T, y = q.y * T, hot = q.k === 'shell' || q.k === 'rocket' || q.k === 'shot', r = q.r * T, seed = hash2(q.t, Math.round(q.x * 16), 3);
+  const x = q.x * T, y = q.y * T, hot = q.k === 'shell' || q.k === 'rocket' || q.k === 'shot' || q.k === 'bomb', r = q.r * T, seed = hash2(q.t, Math.round(q.x * 16), 3);
   if (v.far) { if (a < 14) v.box(x - r, y - r, r * 2, r * 2, hot ? (a < 5 ? '#fff0a8' : '#ff7a24') : '#a08a68'); return; }
   const R = (k, s) => hash01(seed + k, s, 77);
   for (let k = 0; k < 9; k++) { const f = Math.min(1, a / 30 + k * 0.02), s = (3 + R(k, 1) * 4) * (0.6 + f * 1.3), g = hot ? 58 + f * 90 : 150 + f * 40; v.box(x + (R(k, 2) - 0.5) * r * 1.7 * (0.5 + f) - s / 2 + f * 5, y - 3 - R(k, 3) * r * 0.7 - f * 20 - s / 2, s, s, `rgba(${g | 0},${(g * (hot ? 0.96 : 0.88)) | 0},${(g * (hot ? 0.92 : 0.7)) | 0},${(0.75 * (1 - f)).toFixed(2)})`); }
@@ -207,10 +215,10 @@ function addCamp(items, v, id, x, y, n, color, own) {
 // their people have left and how many guests the others have.
 export function reckon(v) {
   const w = v.w, s = w.size, count = (m, k) => m.set(k, (m.get(k) || 0) + 1);
-  Object.assign(v, { trench: new Set(), fallen: new Set(), leaders: new Set(), empty: new Set(), gone: new Map(), guests: new Map() });
-  for (const q of w.state.works || []) if (q.k === 'trench') v.trench.add(q.y * s + q.x);
+  Object.assign(v, { trench: new Set(), ladders: new Set(), fallen: new Set(), leaders: new Set(), empty: new Set(), gone: new Map(), guests: new Map() });
+  for (const q of w.state.works || []) if (q.k === 'trench') v.trench.add(q.y * s + q.x); else if (q.k === 'ladder') for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) v.ladders.add((q.y + b) * s + q.x + a);
   for (const c of w.state.scars || []) if (c.k === 'body') v.fallen.add((c.y | 0) * s + (c.x | 0));
-  for (const f of w.state.fronts || []) if (f.state !== 'home') { v.leaders.add(f.ga); v.leaders.add(f.gd); }
+  v.drill = new Map(); for (const f of w.state.fronts || []) if (f.state !== 'home') { v.leaders.add(f.ga); v.leaders.add(f.gd); v.drill.set(f.id, { a: tactics(w, f, 'a').drill, d: tactics(w, f, 'd').drill }); }
   for (const p of w.people || []) if (isAway(w, p)) { count(v.gone, p.bandId); if (p.host) count(v.guests, p.host); }
   for (const b of w.state.bands || []) if (b.refuge && (v.gone.get(b.id) || 0) > b.members.length * 0.4) v.empty.add(b.id);
 }
@@ -218,13 +226,14 @@ export function addWar(items, v) {
   const w = v.w;
   addWorks(items, v); addScars(items, v);
   for (const f of w.state.fronts || []) { // the camp behind the attackers' line
-    if (f.state === 'home' || f.state === 'march' || f.state === 'take') continue;
-    const L = lineOf(w, f, 'a'), k = (w.state.kingdoms || []).find((o) => o.id === f.a), x = L.x + L.ux * 7.5, y = L.y + L.uy * 7.5; if (seen(v, x, y, 8)) addCamp(items, v, `f${f.id}`, x, y, Math.min(7, 2 + Math.floor(f.na / 6)), k?.color || '#c8a060', true);
+    if (f.state === 'home' || f.state === 'march' || f.state === 'take' || !f.camp) continue;
+    const k = (w.state.kingdoms || []).find((o) => o.id === f.a), [x, y] = f.camp; if (seen(v, x, y, 10)) addCamp(items, v, `f${f.id}`, x, y, Math.min(16, 2 + Math.floor(f.na / 7)), k?.color || '#c8a060', true);
   }
   for (const b of w.state.bands || []) { const n = v.guests.get(b.id) || 0; if (n < (b.fled ? 1 : 4)) continue; const a = hash01(b.id, 7, 3) * 6.283, r = b.fled ? 0 : (b.reach || 8) + 4, x = b.campX + Math.cos(a) * r, y = b.campY + Math.sin(a) * r; // beside the town that took them in, or round their own fire
     if (seen(v, x, y, 8)) addCamp(items, v, `b${b.id}`, x, y, Math.min(12, Math.ceil(n / 4)), townColor(b), false); } // those who fled here
   for (const sh of w.state.shells || []) v.over.push(() => drawShell(v, sh));
   for (const q of w.state.blasts || []) v.over.push(() => drawBlast(v, q));
+  addFlights(v);
 }
 // The standard beside a general, waving in the colour of his country.
 export function drawStandard(v, sx, sy, color, left) {
@@ -238,7 +247,7 @@ const SIGN = { // what an army is about to do
   attack: ['x.....x', '.x...x.', '..x.x..', '...x...', '..x.x..', 'yx...xy', '.y...y.'], hold: ['xxxxxxx', 'x..y..x', 'x..y..x', 'x.yyy.x', '.x.y.x.', '..xyx..', '...x...'], march: ['..x....', '..xx...', 'yyyxx..', 'yyyxxx.', 'yyyxx..', '..xx...', '..x....'],
   fire: ['...x...', '.x.x.x.', '..yyy..', 'xxyyyxx', '..yyy..', '.x.x.x.', '...x...'], flee: ['yxxxxx.', 'yxxxxx.', 'yxxxxx.', 'yxxxx..', 'y......', 'y......', 'y......'], wait: ['xxxxxxx', '.x...x.', '..xxx..', '...x...', '..x.x..', '.xxxxx.', 'xxxxxxx'],
 };
-const doing = (f, side) => (f.state === 'muster' ? (side === 'a' ? 'wait' : 'hold') : f.state === 'march' ? (side === 'a' ? 'march' : 'hold') : f.state === 'barrage' ? 'fire' : f.state === 'charge' ? (side === 'a' ? 'attack' : 'hold') : f.state === 'counter' ? (side === 'd' ? 'attack' : 'hold') : f.state === 'take' ? (side === 'a' ? 'attack' : 'hold') : f.state === 'home' ? 'flee' : 'hold');
+const doing = (f, side) => (f.state === 'muster' ? (side === 'a' ? 'wait' : 'hold') : f.state === 'march' ? (side === 'a' ? 'march' : 'hold') : f.state === 'barrage' ? 'fire' : f.state === 'charge' ? (side === 'a' ? 'attack' : 'hold') : f.state === 'counter' ? (side === 'd' ? 'attack' : 'hold') : f.state === 'take' ? (side === 'a' ? 'attack' : 'hold') : f.state === 'withdraw' ? (side === 'a' ? 'flee' : f.follow ? 'march' : 'hold') : f.state === 'regroup' ? 'wait' : f.state === 'home' ? 'flee' : 'hold');
 // taken: where plates stand already, [x, y, width, height] each.
 export function drawArmies(v, taken = []) {
   const w = v.w, ctx = v.ctx; if (!w.state.fronts?.length) return;
@@ -267,13 +276,13 @@ function drawFront(v, f, K) {
   const { ctx, w } = v, s = w.size, stroke = (pts, color, lw) => { if (pts.length < 2) return; for (const [c, q] of [['rgba(20,14,10,0.85)', lw + 3], [color, lw]]) { ctx.strokeStyle = c; ctx.lineWidth = q; ctx.lineJoin = ctx.lineCap = 'round'; ctx.beginPath(); pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); } };
   const lw = Math.max(2, Math.min(5, v.scale * 0.5));
   if (f.state === 'march' || f.state === 'muster') {
-    const from = Math.round(f.at), to = f.state === 'march' ? f.stop : Math.max(from, f.posts[Math.min(f.post, f.posts.length - 1)] - Math.round(f.gap)), pts = []; for (let k = from; k <= to; k += 2) pts.push(v.at(f.way[k] % s + 0.5, ((f.way[k] / s) | 0) + 0.5));
+    const from = Math.round(f.at), to = f.state === 'march' ? f.stop : Math.max(from, Math.round(f.k - f.gap / f.step)), pts = []; for (let k = from; k <= to; k += 2) pts.push(v.at(f.way[k] % s + 0.5, ((f.way[k] / s) | 0) + 0.5));
     if (pts.length > 2) { ctx.setLineDash([lw * 2.4, lw * 2]); ctx.lineDashOffset = -v.now / 60; stroke(pts, K.a?.color || '#fff', lw); ctx.setLineDash([]); const [x1, y1] = pts[pts.length - 1], [x0, y0] = pts[Math.max(0, pts.length - 4)], a = Math.atan2(y1 - y0, x1 - x0), r = lw * 3; ctx.fillStyle = K.a?.color || '#fff'; ctx.strokeStyle = 'rgba(20,14,10,0.85)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x1 + Math.cos(a) * r, y1 + Math.sin(a) * r); ctx.lineTo(x1 + Math.cos(a + 2.4) * r, y1 + Math.sin(a + 2.4) * r); ctx.lineTo(x1 + Math.cos(a - 2.4) * r, y1 + Math.sin(a - 2.4) * r); ctx.closePath(); ctx.fill(); ctx.stroke(); }
   }
   for (const side of ['a', 'd']) {
     if (!inLine(f, side) || (side === 'a' && f.state === 'march')) continue;
-    const row = men(w, f, side).filter((p) => p.soldier.x !== undefined && p.soldier.r === 0 && !p.soldier.gun).sort((p, q) => p.soldier.j - q.soldier.j).map((p) => p.soldier), parts = [];
-    row.forEach((s, k) => { if (!k || Math.hypot(s.x - row[k - 1].x, s.y - row[k - 1].y) > 7) parts.push([]); parts[parts.length - 1].push(v.at(s.x + 0.5, s.y + 0.5)); }); // broken where water or a hill lies between two men
+    const row = men(w, f, side).filter((p) => p.soldier.x !== undefined && p.soldier.r === 0 && !p.soldier.gun && !p.soldier.m).sort((p, q) => p.soldier.j - q.soldier.j).map((p) => p.soldier), parts = [];
+    row.forEach((s, k) => { if (!k || Math.hypot(s.x - row[k - 1].x, s.y - row[k - 1].y) > 7) parts.push([]); parts[parts.length - 1].push(v.at(s.x, s.y)); }); // broken where water or a hill lies between two men
     for (const pts of parts) stroke(pts, K[side]?.color || '#fff', lw);
     if (side === 'd') for (const pts of parts) for (let k = 1; k < pts.length; k += 2) { // teeth towards the enemy, as on a general's map
       const [x, y] = pts[k], [a, b] = pts[k - 1], l = Math.hypot(x - a, y - b) || 1, L = lineOf(w, f, 'd'), nx = -(y - b) / l, ny = (x - a) / l, q = Math.sign(nx * L.ux + ny * L.uy) || 1, r = lw * 1.7; ctx.fillStyle = K.d?.color || '#fff'; ctx.beginPath(); ctx.moveTo((x + a) / 2 + (x - a) / l * r * 0.7, (y + b) / 2 + (y - b) / l * r * 0.7); ctx.lineTo((x + a) / 2 + nx * q * r * 1.5, (y + b) / 2 + ny * q * r * 1.5); ctx.lineTo((x + a) / 2 - (x - a) / l * r * 0.7, (y + b) / 2 - (y - b) / l * r * 0.7); ctx.fill();

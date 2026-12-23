@@ -16,6 +16,7 @@ import { peopleSystems } from './ai.js';
 import { animalSystem } from './animals.js';
 import { kingdomSystems } from './kingdoms.js';
 import { townSystem } from './town.js';
+import { tradeSystems } from './trade.js';
 
 export class Sim {
   constructor(world, bus) {
@@ -76,7 +77,7 @@ export class Sim {
 export function createSim(world, bus) {
   for (let i = 0; i < world.n; i++) world.vis[i] = visualKey(world, i); // baked look as it is now
   const sim = new Sim(world, bus);
-  const systems = [calendarSystem(), climateSystem(), dailyTileSystem(), weatherSystem(), fireSystem(), lavaSystem(), floodSystem(), eventsSystem(), disasterSystem(), ...peopleSystems(), townSystem(), ...kingdomSystems(), animalSystem()];
+  const systems = [calendarSystem(), climateSystem(), dailyTileSystem(), weatherSystem(), fireSystem(), lavaSystem(), floodSystem(), eventsSystem(), disasterSystem(), ...peopleSystems(), townSystem(), ...kingdomSystems(), ...tradeSystems(), animalSystem()];
   for (const system of systems) sim.add(system);
   return sim;
 }
